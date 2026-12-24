@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Core HairMatch Lite brand palette */
+  --color-charcoal-950: #0c0b0a;
+  --color-charcoal-900: #141311;
+  --color-charcoal-850: #1c1a17;
+  --color-charcoal-800: #25221e;
+  --color-charcoal-700: #36312c;
+
+  --color-cream-50: #faf8f4;
+  --color-cream-100: #f3efe7;
+  --color-cream-200: #e7e0d4;
+  --color-cream-300: #d5cbb9;
+
+  --color-gold-300: #e0be86;
+  --color-gold-400: #d1a666;
+  --color-gold-500: #b88a44;
+  --color-gold-600: #966c2e;
+
+  --color-stone-400: #a69f95;
+  --color-stone-500: #756e65;
+  --color-stone-600: #59524a;
+
+  /* Typography */
+  --font-sans: var(--font-body), "Noto Sans Tamil", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-heading), "Noto Sans Tamil", "Noto Sans Devanagari", Georgia, serif;
+}
+
+:root {
+  color-scheme: light;
+  --surface-dark: #141311;
+  --surface-dark-elevated: #1c1a17;
+  --surface-light: #faf8f4;
+  --surface-card: #ffffff;
+  --border-light: #e7e0d4;
+  --border-dark: #2f2a24;
+  --text-dark: #171512;
+  --text-muted: #59524a;
+  --accent-gold: #b88a44;
+  --accent-gold-light: #d1a666;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+body {
+  background-color: var(--surface-light);
+  color: var(--text-dark);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}

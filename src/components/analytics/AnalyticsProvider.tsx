@@ -1,0 +1,169 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import Script from "next/script";
+import { siteConfig } from "@/config/site";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import {
+  CONSENT_CHANGE_EVENT,
+  getAnalyticsConsent,
+  isAnalyticsConfigured,
+  setAnalyticsConsent,
+} from "@/features/analytics/analytics";
+import {
+  getOrCreateVisitorContext,
+  trackCentralizedEvent,
+} from "@/features/analytics/centralized";
+import type { AnalyticsConsentState } from "@/types/hairstyle";
+
+/**
+ * Loads optional Google Analytics 4 strictly after:
+ * 1. NEXT_PUBLIC_GA_MEASUREMENT_ID is configured
+ * 2. The visitor explicitly grants consent
+ *
+ * Tracks App Router route changes with send_page_view: false on initial config
+ * so initial + subsequent page views are never duplicated.
+ */
+export function AnalyticsProvider() {
+  const pathname = usePathname();
+  const { t } = useLanguage();
+  const configured = isAnalyticsConfigured();
+  const [consent, setConsent] = useState<AnalyticsConsentState>("unset");
+  const [ready, setReady] = useState(false);
+  const lastTrackedPath = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!configured) return;
+    setConsent(getAnalyticsConsent());
+    setReady(true);
+
+    const handleConsentChange = (event: Event) => {
+      const custom = event as CustomEvent<AnalyticsConsentState>;
+      setConsent(custom.detail ?? getAnalyticsConsent());
+    };
+
+    window.addEventListener(CONSENT_CHANGE_EVENT, handleConsentChange);
+    return () => window.removeEventListener(CONSENT_CHANGE_EVENT, handleConsentChange);
+  }, [configured]);
+
+  useEffect(() => {
+    const { isReturning } = getOrCreateVisitorContext();
+    if (isReturning) {
+      void trackCentralizedEvent({
+        eventName: "returning_visitor_detected",
+        featurePhase: "phase1",
+        dedupeKey: "returning_visitor",
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    // Centralized Phase 1 route-level tracking (deduplicated per session+path)
+    void trackCentralizedEvent({
+      eventName: "page_viewed",
+      featurePhase: "phase1",
+      metadata: { path: pathname },
+      dedupeKey: `page_${pathname}`,
+    });
+    if (pathname === "/") {
+      void trackCentralizedEvent({
+        eventName: "homepage_visited",
+        featurePhase: "phase1",
+        dedupeKey: "homepage_visited",
+      });
+    } else if (pathname === "/hairstyles") {
+      void trackCentralizedEvent({
+        eventName: "catalog_opened",
+        featurePhase: "phase1",
+        dedupeKey: "catalog_opened",
+      });
+    } else if (pathname === "/grooming-guide") {
+      void trackCentralizedEvent({
+        eventName: "grooming_guide_viewed",
+        featurePhase: "phase1",
+        dedupeKey: "grooming_guide_viewed",
+      });
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!configured || consent !== "granted") return;
+    if (lastTrackedPath.current === pathname) return;
+    if (typeof window.gtag !== "function") return;
+
+    window.gtag("event", "page_view", {
+      page_path: pathname,
+      page_location: window.location.href,
+      page_title: document.title,
+    });
+    lastTrackedPath.current = pathname;
+  }, [configured, consent, pathname]);
+
+  if (!configured) return null;
+
+  const measurementId = siteConfig.gaMeasurementId;
+
+  return (
+    <>
+      {consent === "granted" && (
+        <>
+          <Script
+            src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
+            strategy="afterInteractive"
+          />
+          <Script id="hairmatch-ga4-init" strategy="afterInteractive">
+            {`
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){dataLayer.push(arguments);}
+              window.gtag = gtag;
+              gtag('js', new Date());
+              gtag('config', '${measurementId}', { send_page_view: false, anonymize_ip: true });
+            `}
+          </Script>
+        </>
+      )}
+
+      {ready && consent === "unset" && (
+        <div
+          role="region"
+          aria-label="Analytics consent"
+          className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-2xl rounded-2xl border border-charcoal-700 bg-charcoal-900 p-4 text-cream-50 shadow-2xl sm:flex sm:items-center sm:justify-between sm:gap-4"
+        >
+          <p className="text-xs leading-relaxed text-cream-200 sm:text-sm">
+            {t.consent.message}{" "}
+            <Link
+              href="/privacy"
+              className="underline decoration-gold-400 underline-offset-2 hover:text-gold-300"
+            >
+              {t.consent.privacyLink}
+            </Link>
+          </p>
+          <div className="mt-3 flex shrink-0 items-center gap-2 sm:mt-0">
+            <button
+              type="button"
+              onClick={() => {
+                setAnalyticsConsent("denied");
+                setConsent("denied");
+              }}
+              className="rounded-lg border border-charcoal-700 px-3 py-1.5 text-xs font-medium text-cream-200 transition hover:bg-charcoal-800"
+            >
+              {t.consent.decline}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAnalyticsConsent("granted");
+                setConsent("granted");
+              }}
+              className="rounded-lg bg-gold-500 px-3 py-1.5 text-xs font-semibold text-charcoal-950 transition hover:bg-gold-400"
+            >
+              {t.consent.accept}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

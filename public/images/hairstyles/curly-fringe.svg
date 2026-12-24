@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" width="600" height="800" role="img" aria-label="Curly Fringe hairstyle placeholder">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="32%" r="60%">
+      <stop offset="0%" stop-color="#2a251f"/>
+      <stop offset="100%" stop-color="#141311"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e0be86"/>
+      <stop offset="100%" stop-color="#966c2e"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="800" fill="url(#glow)"/>
+  <rect x="28" y="28" width="544" height="744" rx="28" fill="none" stroke="#36312c" stroke-width="1.5"/>
+  <!-- Minimalist silhouette portrait frame -->
+  <g transform="translate(300,315)" fill="none" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.88">
+    <circle cx="0" cy="-10" r="88" stroke="#36312c" stroke-width="1.5" stroke-dasharray="4 6"/>
+    <!-- Stylized head &amp; hair crown -->
+    <path d="M-44 -18 C-46 -68 -18 -90 6 -88 C32 -86 48 -62 46 -18" />
+    <path d="M-50 -24 C-38 -74 -2 -106 36 -90 C54 -82 58 -52 50 -22" stroke-width="3.2"/>
+    <path d="M-42 -14 C-44 26 -24 62 0 66 C24 62 44 26 42 -14" />
+    <!-- Neck &amp; shoulders -->
+    <path d="M-20 62 L-22 86 M20 62 L22 86" opacity="0.7"/>
+    <path d="M-86 122 C-74 96 -42 88 -22 86 L22 86 C42 88 74 96 86 122" opacity="0.65"/>
+    <!-- Subtle scissors mark -->
+    <g transform="translate(0, -142)" stroke-width="1.8" opacity="0.75">
+      <line x1="-14" y1="-8" x2="14" y2="8"/>
+      <line x1="14" y1="-8" x2="-14" y2="8"/>
+      <circle cx="-18" cy="10" r="5"/>
+      <circle cx="18" cy="10" r="5"/>
+    </g>
+  </g>
+  <text x="300" y="555" text-anchor="middle" font-family="Georgia, serif" font-size="38" font-weight="700" fill="#faf8f4">Curly Fringe</text>
+  <text x="300" y="592" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" fill="#a69f95">Natural curls forward</text>
+  <rect x="165" y="642" width="270" height="34" rx="17" fill="#1c1a17" stroke="#b88a44" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="300" y="664" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" letter-spacing="1.6" font-weight="600" fill="#d1a666">TEMPORARY PLACEHOLDER</text>
+</svg>
