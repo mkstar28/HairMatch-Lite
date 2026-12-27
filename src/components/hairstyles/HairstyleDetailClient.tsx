@@ -40,9 +40,28 @@ export function HairstyleDetailClient({
   );
 
   useEffect(() => {
+    let referrerHost = "direct";
+    try {
+      if (document.referrer) {
+        referrerHost = new URL(document.referrer).hostname || "direct";
+      }
+    } catch {
+      referrerHost = "direct";
+    }
+
     trackEvent("hairstyle_viewed", {
       hairstyle_id: hairstyle.id,
       maintenance_level: hairstyle.maintenanceLevel,
+    });
+    void trackCentralizedEvent({
+      eventName: "hairstyle_viewed",
+      featurePhase: "phase1",
+      hairstyleId: hairstyle.id,
+      metadata: {
+        referrer_host: referrerHost,
+        is_google_organic: referrerHost.includes("google."),
+      },
+      dedupeKey: `detail_${hairstyle.id}`,
     });
   }, [hairstyle.id, hairstyle.maintenanceLevel]);
 

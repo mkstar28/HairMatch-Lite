@@ -124,45 +124,47 @@ export function MultiAngleGallery({ hairstyle }: MultiAngleGalleryProps) {
   };
 
   const renderViewer = (isModal: boolean) => (
-    <div
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      onPointerDown={handle360PointerDown}
-      onPointerMove={handle360PointerMove}
-      onPointerUp={handle360PointerUp}
-      className={cn(
-        "relative w-full overflow-hidden rounded-3xl border border-cream-200 bg-charcoal-900 shadow-lg select-none",
-        isModal ? "mx-auto aspect-[3/4] max-h-[82vh] max-w-xl" : "aspect-[3/4]",
-        mode360 && has360Frames && "cursor-grab active:cursor-grabbing"
-      )}
-    >
-      {activeSrc && !erroredSrcs[activeSrc] ? (
-        <>
-          {!loadedSrcs[activeSrc] && (
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 animate-pulse bg-charcoal-800"
-            />
-          )}
-          <Image
-            src={activeSrc}
-            alt={`${hairstyle.name} — ${mode360 ? `Frame ${frameIdx + 1}` : currentAngle.label}`}
-            fill
-            priority={activeIdx === 0}
-            sizes={isModal ? "90vw" : "(max-width: 1024px) 100vw, 42vw"}
-            onLoad={() =>
-              setLoadedSrcs((prev) => ({ ...prev, [activeSrc]: true }))
-            }
-            onError={() =>
-              setErroredSrcs((prev) => ({ ...prev, [activeSrc]: true }))
-            }
-            className={cn(
-              "object-cover object-top transition-opacity duration-300",
-              loadedSrcs[activeSrc] ? "opacity-100" : "opacity-0"
+    <figure className="m-0">
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onPointerDown={handle360PointerDown}
+        onPointerMove={handle360PointerMove}
+        onPointerUp={handle360PointerUp}
+        className={cn(
+          "relative w-full overflow-hidden rounded-3xl border border-cream-200 bg-charcoal-900 shadow-lg select-none",
+          isModal ? "mx-auto aspect-[3/4] max-h-[82vh] max-w-xl" : "aspect-[3/4]",
+          mode360 && has360Frames && "cursor-grab active:cursor-grabbing"
+        )}
+      >
+        {activeSrc && !erroredSrcs[activeSrc] ? (
+          <>
+            {!loadedSrcs[activeSrc] && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 animate-pulse bg-charcoal-800"
+              />
             )}
-          />
-        </>
-      ) : (
+            <Image
+              src={activeSrc}
+              alt={`${hairstyle.name} men's haircut — ${mode360 ? `Frame ${frameIdx + 1}` : currentAngle.label}`}
+              title={`${hairstyle.name} (${mode360 ? `Frame ${frameIdx + 1}` : currentAngle.label})`}
+              fill
+              priority={activeIdx === 0}
+              sizes={isModal ? "90vw" : "(max-width: 1024px) 100vw, 42vw"}
+              onLoad={() =>
+                setLoadedSrcs((prev) => ({ ...prev, [activeSrc]: true }))
+              }
+              onError={() =>
+                setErroredSrcs((prev) => ({ ...prev, [activeSrc]: true }))
+              }
+              className={cn(
+                "object-cover object-top transition-opacity duration-300",
+                loadedSrcs[activeSrc] ? "opacity-100" : "opacity-0"
+              )}
+            />
+          </>
+        ) : (
         <div
           data-testid={`angle-unavailable-${currentAngle.key}`}
           className="flex h-full flex-col items-center justify-center px-6 text-center text-stone-400"
@@ -224,7 +226,13 @@ export function MultiAngleGallery({ hairstyle }: MultiAngleGalleryProps) {
           </button>
         </>
       )}
-    </div>
+      </div>
+      {!isModal && (
+        <figcaption className="mt-2 text-xs text-stone-500">
+          {hairstyle.name} — {currentAngle.label} reference photograph
+        </figcaption>
+      )}
+    </figure>
   );
 
   return (

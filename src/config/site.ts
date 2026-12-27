@@ -8,11 +8,9 @@ export const siteConfig = {
     creditPrefix: "Powered by",
     creditText: "Powered by MK Star",
   },
-  // Configurable via environment variable; never hardcode an unregistered domain.
-  url: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(
-    /\/+$/,
-    ""
-  ),
+  url: (
+    process.env.NEXT_PUBLIC_SITE_URL || "https://hairmatch-lite-mkstar.vercel.app"
+  ).replace(/\/+$/, ""),
   gaMeasurementId: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "",
   defaultLocale: "en" as const,
   supportedLocales: ["en", "ta", "hi"] as const,
