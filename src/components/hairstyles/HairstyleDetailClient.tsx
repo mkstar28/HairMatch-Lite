@@ -53,6 +53,10 @@ export function HairstyleDetailClient({
       hairstyle_id: hairstyle.id,
       maintenance_level: hairstyle.maintenanceLevel,
     });
+    trackEvent("hairstyle_page_view", {
+      hairstyle_id: hairstyle.id,
+      maintenance_level: hairstyle.maintenanceLevel,
+    });
     void trackCentralizedEvent({
       eventName: "hairstyle_viewed",
       featurePhase: "phase1",

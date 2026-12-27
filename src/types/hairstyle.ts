@@ -140,6 +140,8 @@ export interface GroomingArticle {
 
 export type AnalyticsEventName =
   | "hairstyle_viewed"
+  | "hairstyle_page_view"
+  | "hairstyle_selected"
   | "catalog_search"
   | "catalog_filter_used"
   | "quiz_started"
@@ -148,6 +150,8 @@ export type AnalyticsEventName =
   | "favorite_removed"
   | "language_selected"
   | "booking_interest"
-  | "ai_preview_interest";
+  | "ai_preview_interest"
+  | "ai_preview_started"
+  | "ai_preview_completed";
 
 export type AnalyticsConsentState = "granted" | "denied" | "unset";

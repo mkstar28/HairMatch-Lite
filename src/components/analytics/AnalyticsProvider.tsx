@@ -90,6 +90,35 @@ export function AnalyticsProvider() {
   }, [pathname]);
 
   useEffect(() => {
+    if (process.env.NODE_ENV === "development") {
+      console.info("[GA4 Diagnostics]", {
+        configured,
+        consent,
+        gtagReady,
+        note: !configured
+          ? "NEXT_PUBLIC_GA_MEASUREMENT_ID is missing or invalid."
+          : consent !== "granted"
+            ? "GA4 script is paused until the user clicks 'Accept Analytics'."
+            : "GA4 active.",
+      });
+    }
+  }, [configured, consent, gtagReady]);
+
+  useEffect(() => {
+    if (!configured || consent !== "granted") return;
+    if (typeof window !== "undefined" && typeof window.gtag === "function") {
+      setGtagReady(true);
+    }
+  }, [configured, consent]);
+
+  useEffect(() => {
+    if (consent !== "granted") {
+      setGtagReady(false);
+      lastTrackedPath.current = null;
+    }
+  }, [consent]);
+
+  useEffect(() => {
     if (!configured || consent !== "granted" || !gtagReady) return;
     if (lastTrackedPath.current === pathname) return;
     if (typeof window.gtag !== "function") return;
@@ -100,6 +129,9 @@ export function AnalyticsProvider() {
       page_title: document.title,
     });
     lastTrackedPath.current = pathname;
+    if (process.env.NODE_ENV === "development") {
+      console.info("[GA4 Diagnostics] page_view sent:", pathname);
+    }
   }, [configured, consent, gtagReady, pathname]);
 
   if (!configured) return null;
@@ -123,6 +155,15 @@ export function AnalyticsProvider() {
               window.dataLayer = window.dataLayer || [];
               function gtag(){dataLayer.push(arguments);}
               window.gtag = gtag;
+              gtag('consent', 'default', {
+                analytics_storage: 'denied',
+                ad_storage: 'denied',
+                ad_user_data: 'denied',
+                ad_personalization: 'denied',
+              });
+              gtag('consent', 'update', {
+                analytics_storage: 'granted',
+              });
               gtag('js', new Date());
               gtag('config', '${measurementId}', { send_page_view: false, anonymize_ip: true });
             `}
@@ -134,7 +175,7 @@ export function AnalyticsProvider() {
         <div
           role="region"
           aria-label="Analytics consent"
-          className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-2xl rounded-2xl border border-charcoal-700 bg-charcoal-900 p-4 text-cream-50 shadow-2xl sm:flex sm:items-center sm:justify-between sm:gap-4"
+          className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-2xl rounded-2xl border border-gold-500/40 bg-charcoal-900 p-4 text-cream-50 shadow-2xl sm:flex sm:items-center sm:justify-between sm:gap-4"
         >
           <p className="text-xs leading-relaxed text-cream-200 sm:text-sm">
             {t.consent.message}{" "}

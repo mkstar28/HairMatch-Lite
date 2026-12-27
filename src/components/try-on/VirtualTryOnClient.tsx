@@ -19,6 +19,7 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 import { ComparisonSlider } from "@/components/try-on/ComparisonSlider";
 import { CREDIT_PACKS } from "@/config/ai";
 import { HAIRSTYLES } from "@/data/hairstyles";
+import { trackEvent } from "@/features/analytics/analytics";
 import { trackCentralizedEvent } from "@/features/analytics/centralized";
 import {
   createDemoPreviewDataUrl,
@@ -151,6 +152,10 @@ export function VirtualTryOnClient() {
     } catch {
       // Ignore storage errors
     }
+    trackEvent("hairstyle_selected", {
+      hairstyle_id: id,
+      source: "virtual_try_on",
+    });
     void trackCentralizedEvent({
       eventName: "try_on_hairstyle_selected",
       featurePhase: "phase2",
@@ -320,6 +325,9 @@ export function VirtualTryOnClient() {
         return;
       }
 
+      trackEvent("ai_preview_started", {
+        hairstyle_id: selectedStyle.id,
+      });
       void trackCentralizedEvent({
         eventName: "ai_generation_requested",
         featurePhase: "phase2",
@@ -396,6 +404,10 @@ export function VirtualTryOnClient() {
 
       const typed = data as unknown as VirtualTryOnResult;
       setResult(typed);
+      trackEvent("ai_preview_completed", {
+        hairstyle_id: selectedStyle.id,
+        reused_cache: Boolean(typed.reusedCache),
+      });
       void trackCentralizedEvent({
         eventName: "ai_generation_succeeded",
         featurePhase: "phase2",

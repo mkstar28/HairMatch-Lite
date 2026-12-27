@@ -15,6 +15,7 @@ import {
 import { HairstyleImage } from "@/components/hairstyles/HairstyleImage";
 import { useFavorites } from "@/components/providers/FavoritesProvider";
 import { useLanguage } from "@/components/providers/LanguageProvider";
+import { trackEvent } from "@/features/analytics/analytics";
 import { trackCentralizedEvent } from "@/features/analytics/centralized";
 import { cn, getLocalizedText } from "@/lib/utils";
 import type { Hairstyle } from "@/types/hairstyle";
@@ -45,6 +46,10 @@ export function HairstyleCard({
   const extraFaces = hairstyle.suitableFaceShapes.length - visibleFaces.length;
 
   const handleCardSelect = () => {
+    trackEvent("hairstyle_selected", {
+      hairstyle_id: hairstyle.id,
+      source: "hairstyle_card",
+    });
     void trackCentralizedEvent({
       eventName: "hairstyle_viewed",
       featurePhase: "phase1",

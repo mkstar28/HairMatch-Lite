@@ -163,4 +163,99 @@ test.describe("HairMatch Lite Phase 1 E2E", () => {
       expect(overflow).toBe(false);
     }
   });
+
+  test("GA4 consent mode blocks tracking before consent, tracks after accept, and stops on withdrawal", async ({
+    page,
+  }) => {
+    const gaRequests: string[] = [];
+    await page.route("**/*googletagmanager.com/**", (route) => {
+      gaRequests.push(route.request().url());
+      return route.fulfill({ status: 200, contentType: "application/javascript", body: "" });
+    });
+    await page.route("**/*google-analytics.com/**", (route) => {
+      gaRequests.push(route.request().url());
+      return route.fulfill({ status: 204, body: "" });
+    });
+
+    await page.goto("/");
+    const acceptBtn = page.getByRole("button", { name: /Accept Analytics/i });
+    const declineBtn = page.getByRole("button", { name: /Decline/i });
+
+    // Only run full consent banner assertions when GA4 is configured in env
+    if ((await acceptBtn.count()) === 0) {
+      expect(gaRequests).toHaveLength(0);
+      return;
+    }
+
+    // 1. Before consent: no GA4 scripts or requests
+    expect(gaRequests).toHaveLength(0);
+    await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
+
+    // 2. Reject / Decline: still no GA4 scripts, persists across reload
+    await declineBtn.click();
+    await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
+    expect(gaRequests).toHaveLength(0);
+    await page.reload();
+    await expect(acceptBtn).toHaveCount(0);
+    expect(gaRequests).toHaveLength(0);
+
+    // 3. Clear storage and Accept Analytics
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await acceptBtn.click();
+
+    await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(1);
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const dl = (window as unknown as { dataLayer?: unknown[][] }).dataLayer || [];
+          return dl.some((args) => args[0] === "event" && args[1] === "page_view");
+        })
+      )
+      .toBe(true);
+
+    // Verify Consent Mode default denied -> update granted order in dataLayer
+    const consentSummary = await page.evaluate(() => {
+      const dl = (window as unknown as { dataLayer?: unknown[][] }).dataLayer || [];
+      const consentEntries = dl
+        .filter((args) => args[0] === "consent")
+        .map((args) => ({ action: args[1], params: args[2] as Record<string, string> }));
+      const pageViews = dl.filter((args) => args[0] === "event" && args[1] === "page_view");
+      return { consentEntries, pageViewCount: pageViews.length };
+    });
+
+    expect(consentSummary.consentEntries[0]?.action).toBe("default");
+    expect(consentSummary.consentEntries[0]?.params?.analytics_storage).toBe("denied");
+    expect(consentSummary.consentEntries[1]?.action).toBe("update");
+    expect(consentSummary.consentEntries[1]?.params?.analytics_storage).toBe("granted");
+    expect(consentSummary.pageViewCount).toBe(1);
+
+    // 4. SPA route change sends exactly one more page_view
+    await page.getByRole("link", { name: /Explore Hairstyles/i }).first().click();
+    await expect(page).toHaveURL(/\/hairstyles/);
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const dl = (window as unknown as { dataLayer?: unknown[][] }).dataLayer || [];
+          return dl.filter((args) => args[0] === "event" && args[1] === "page_view").length;
+        })
+      )
+      .toBe(2);
+
+    // 5. Consent withdrawal via Privacy page stops further page_view tracking
+    await page.goto("/privacy");
+    const withdrawBtn = page.getByRole("button", { name: /Decline|Withdraw|Clear/i }).first();
+    await withdrawBtn.click();
+    const countAfterWithdraw = await page.evaluate(() => {
+      const dl = (window as unknown as { dataLayer?: unknown[][] }).dataLayer || [];
+      return dl.filter((args) => args[0] === "event" && args[1] === "page_view").length;
+    });
+    await page.locator('header a[href="/"]').first().click();
+    await expect(page).toHaveURL(/\/$/);
+    const countAfterNav = await page.evaluate(() => {
+      const dl = (window as unknown as { dataLayer?: unknown[][] }).dataLayer || [];
+      return dl.filter((args) => args[0] === "event" && args[1] === "page_view").length;
+    });
+    expect(countAfterNav).toBe(countAfterWithdraw);
+  });
 });
