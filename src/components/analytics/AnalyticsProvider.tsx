@@ -32,6 +32,7 @@ export function AnalyticsProvider() {
   const configured = isAnalyticsConfigured();
   const [consent, setConsent] = useState<AnalyticsConsentState>("unset");
   const [ready, setReady] = useState(false);
+  const [gtagReady, setGtagReady] = useState(false);
   const lastTrackedPath = useRef<string | null>(null);
 
   useEffect(() => {
@@ -89,7 +90,7 @@ export function AnalyticsProvider() {
   }, [pathname]);
 
   useEffect(() => {
-    if (!configured || consent !== "granted") return;
+    if (!configured || consent !== "granted" || !gtagReady) return;
     if (lastTrackedPath.current === pathname) return;
     if (typeof window.gtag !== "function") return;
 
@@ -99,7 +100,7 @@ export function AnalyticsProvider() {
       page_title: document.title,
     });
     lastTrackedPath.current = pathname;
-  }, [configured, consent, pathname]);
+  }, [configured, consent, gtagReady, pathname]);
 
   if (!configured) return null;
 
@@ -113,7 +114,11 @@ export function AnalyticsProvider() {
             src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
             strategy="afterInteractive"
           />
-          <Script id="hairmatch-ga4-init" strategy="afterInteractive">
+          <Script
+            id="hairmatch-ga4-init"
+            strategy="afterInteractive"
+            onReady={() => setGtagReady(true)}
+          >
             {`
               window.dataLayer = window.dataLayer || [];
               function gtag(){dataLayer.push(arguments);}

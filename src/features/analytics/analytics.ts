@@ -44,7 +44,8 @@ function isBrowser(): boolean {
 }
 
 export function isAnalyticsConfigured(): boolean {
-  return Boolean(siteConfig.gaMeasurementId && siteConfig.gaMeasurementId.trim());
+  const id = (siteConfig.gaMeasurementId || "").trim();
+  return /^G-[A-Z0-9]+$/i.test(id);
 }
 
 export function getAnalyticsConsent(): AnalyticsConsentState {
