@@ -1,51 +1,69 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle,
-  ArrowLeft,
-  ArrowRight,
+  Briefcase,
   Check,
+  Clock,
+  Flame,
   Info,
   RotateCcw,
+  Ruler,
   Sparkles,
+  Waves,
+  Zap,
 } from "lucide-react";
+import { HairstyleCard } from "@/components/hairstyles/HairstyleCard";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { FaceShapeIcon } from "@/components/ui/FaceShapeIcon";
-import { siteConfig } from "@/config/site";
 import { HAIRSTYLES } from "@/data/hairstyles";
 import { trackEvent } from "@/features/analytics/analytics";
+import { trackCentralizedEvent } from "@/features/analytics/centralized";
 import { generateRecommendations } from "@/features/recommendations/engine";
 import { cn } from "@/lib/utils";
 import type {
+  FaceShape,
   HairLength,
   HairType,
   MaintenanceLevel,
   QuizAnswers,
-  QuizFaceShape,
+  RecommendationResult,
   StyleCategory,
 } from "@/types/hairstyle";
 
-const TOTAL_STEPS = 5;
-
-const FACE_OPTIONS: QuizFaceShape[] = [
+const FACE_OPTIONS: FaceShape[] = [
   "oval",
   "round",
   "square",
-  "oblong",
   "heart",
   "diamond",
-  "unsure",
+  "oblong",
 ];
-const HAIR_TYPE_OPTIONS: HairType[] = ["straight", "wavy", "curly", "coily"];
-const LENGTH_OPTIONS: HairLength[] = ["short", "medium", "long"];
+
+const HAIR_TYPE_OPTIONS: Array<{ id: HairType; hint: string }> = [
+  { id: "straight", hint: "Lies flat without waves" },
+  { id: "wavy", hint: "Soft S-shaped movement" },
+  { id: "curly", hint: "Defined ringlets & bounce" },
+  { id: "coily", hint: "Tight spirals & dense volume" },
+];
+
+const LENGTH_OPTIONS: Array<{ id: HairLength; hint: string }> = [
+  { id: "short", hint: "Under 2 inches" },
+  { id: "medium", hint: "2 to 4 inches" },
+  { id: "long", hint: "4+ inches" },
+];
+
 const MAINTENANCE_OPTIONS: MaintenanceLevel[] = ["low", "medium", "high"];
-const STYLE_OPTIONS: StyleCategory[] = [
-  "classic",
-  "modern",
-  "trendy",
-  "professional",
+
+const STYLE_OPTIONS: Array<{
+  id: StyleCategory;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: "classic", icon: Briefcase },
+  { id: "modern", icon: Sparkles },
+  { id: "professional", icon: Clock },
+  { id: "trendy", icon: Zap },
+  { id: "bold", icon: Flame },
 ];
 
 const EMPTY_ANSWERS: QuizAnswers = {
@@ -57,289 +75,301 @@ const EMPTY_ANSWERS: QuizAnswers = {
 };
 
 export function QuizClient() {
-  const router = useRouter();
-  const { t } = useLanguage();
-  const [step, setStep] = useState(1);
+  const { t, formatExplanation } = useLanguage();
   const [answers, setAnswers] = useState<QuizAnswers>(EMPTY_ANSWERS);
-  const [error, setError] = useState<string | null>(null);
+  const [showUnsureGuide, setShowUnsureGuide] = useState(false);
+  const [results, setResults] = useState<RecommendationResult | null>(null);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    trackEvent("quiz_started", { entry_point: "quiz_page" });
+    trackEvent("quiz_started", { entry_point: "single_page_quiz" });
   }, []);
 
-  const currentSelectionPresent = (): boolean => {
-    switch (step) {
-      case 1:
-        return Boolean(answers.faceShape);
-      case 2:
-        return Boolean(answers.hairType);
-      case 3:
-        return Boolean(answers.currentHairLength);
-      case 4:
-        return Boolean(answers.maintenancePreference);
-      case 5:
-        return Boolean(answers.preferredStyle);
-      default:
-        return false;
-    }
+  const selectedCount = useMemo(() => {
+    let count = 0;
+    if (answers.faceShape) count += 1;
+    if (answers.hairType) count += 1;
+    if (answers.currentHairLength) count += 1;
+    if (answers.maintenancePreference) count += 1;
+    if (answers.preferredStyle) count += 1;
+    return count;
+  }, [answers]);
+
+  const progressPct = Math.round((selectedCount / 5) * 100);
+
+  const toggleField = <K extends keyof QuizAnswers>(
+    field: K,
+    value: NonNullable<QuizAnswers[K]>
+  ) => {
+    setAnswers((prev) => ({
+      ...prev,
+      [field]: prev[field] === value ? null : value,
+    }));
   };
 
-  const handleNext = () => {
-    if (!currentSelectionPresent()) {
-      setError(t.quiz.validationError);
-      return;
-    }
-    setError(null);
-
-    if (step < TOTAL_STEPS) {
-      setStep((s) => s + 1);
-      return;
-    }
-
-    // Complete quiz: save draft in sessionStorage & navigate to /recommendations
-    try {
-      window.sessionStorage.setItem(
-        siteConfig.storageKeys.quizDraft,
-        JSON.stringify(answers)
-      );
-    } catch {
-      // Fallback to URL query params below
-    }
-
-    const result = generateRecommendations(HAIRSTYLES, answers);
-    trackEvent("quiz_completed", {
-      face_shape: answers.faceShape ?? "unsure",
-      hair_type: answers.hairType ?? "unknown",
-      hair_length: answers.currentHairLength ?? "unknown",
-      maintenance: answers.maintenancePreference ?? "unknown",
-      style_preference: answers.preferredStyle ?? "unknown",
-      result_count: result.recommendations.length,
-    });
-
-    const params = new URLSearchParams({
+  const handleFindHairstyles = () => {
+    const normalizedAnswers: QuizAnswers = {
+      ...answers,
       faceShape: answers.faceShape ?? "unsure",
-      hairType: answers.hairType ?? "",
-      hairLength: answers.currentHairLength ?? "",
-      maintenance: answers.maintenancePreference ?? "",
-      style: answers.preferredStyle ?? "",
+    };
+
+    const computed = generateRecommendations(HAIRSTYLES, normalizedAnswers);
+    setResults(computed);
+
+    const skippedCount = 5 - selectedCount;
+
+    trackEvent("quiz_completed", {
+      face_shape: normalizedAnswers.faceShape ?? "unsure",
+      hair_type: normalizedAnswers.hairType ?? "skipped",
+      hair_length: normalizedAnswers.currentHairLength ?? "skipped",
+      maintenance: normalizedAnswers.maintenancePreference ?? "skipped",
+      style_preference: normalizedAnswers.preferredStyle ?? "skipped",
+      result_count: computed.recommendations.length,
     });
-    router.push(`/recommendations?${params.toString()}`);
-  };
 
-  const handleBack = () => {
-    setError(null);
-    setStep((s) => Math.max(1, s - 1));
-  };
-
-  const handleRestart = () => {
-    setAnswers(EMPTY_ANSWERS);
-    setStep(1);
-    setError(null);
-    try {
-      window.sessionStorage.removeItem(siteConfig.storageKeys.quizDraft);
-    } catch {
-      // Ignore storage errors
+    if (skippedCount > 0) {
+      void trackCentralizedEvent({
+        eventName: "quiz_completed",
+        featurePhase: "phase1",
+        metadata: { skipped_count: skippedCount, mode: "partial" },
+      });
     }
+
+    void trackCentralizedEvent({
+      eventName: "recommended_hairstyle_clicked",
+      featurePhase: "phase1",
+      metadata: {
+        result_count: computed.recommendations.length,
+        selected_count: selectedCount,
+      },
+    });
+
+    setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
   };
 
-  const progressPct = Math.round((step / TOTAL_STEPS) * 100);
+  const handleReset = () => {
+    setAnswers(EMPTY_ANSWERS);
+    setResults(null);
+    setShowUnsureGuide(false);
+  };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:py-16">
-      <div className="text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3.5 py-1 text-xs font-semibold text-gold-600 ring-1 ring-cream-200">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          {t.quiz.stepLabel} {step} {t.quiz.ofLabel} {TOTAL_STEPS}
-        </span>
-        <h1 className="font-display mt-4 text-3xl font-bold tracking-tight text-charcoal-950 sm:text-4xl">
-          {t.quiz.title}
-        </h1>
-        <p className="mx-auto mt-2 max-w-xl text-sm text-stone-600 sm:text-base">
-          {t.quiz.subtitle}
-        </p>
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      {/* Header + Compact Progress */}
+      <div className="flex flex-col justify-between gap-4 border-b border-cream-200 pb-6 md:flex-row md:items-end">
+        <div className="max-w-2xl">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1 text-xs font-semibold text-gold-600 ring-1 ring-cream-200">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            {t.common.skipOptionalHint}
+          </span>
+          <h1 className="font-display mt-3 text-3xl font-bold tracking-tight text-charcoal-950 sm:text-4xl">
+            {t.quiz.title}
+          </h1>
+          <p className="mt-1.5 text-sm text-stone-600 sm:text-base">
+            {t.quiz.subtitle}
+          </p>
+        </div>
+
+        <div className="w-full shrink-0 md:w-64">
+          <div className="flex items-center justify-between text-xs font-semibold text-charcoal-900">
+            <span data-testid="quiz-progress-text">
+              {selectedCount} / 5 {t.common.preferencesSelected}
+            </span>
+            <span>{progressPct}%</span>
+          </div>
+          <div
+            className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-cream-200"
+            role="progressbar"
+            aria-valuenow={progressPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="h-full rounded-full bg-gold-500 transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Progress Bar */}
-      <div
-        className="mt-8 h-2 w-full overflow-hidden rounded-full bg-cream-200"
-        role="progressbar"
-        aria-valuenow={progressPct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={`${t.quiz.stepLabel} ${step} ${t.quiz.ofLabel} ${TOTAL_STEPS}`}
-      >
-        <div
-          className="h-full rounded-full bg-gold-500 transition-all duration-300"
-          style={{ width: `${progressPct}%` }}
-        />
-      </div>
+      {/* Single-Page 5-Question Grid */}
+      <div className="mt-8 space-y-8">
+        {/* 1. Face Shape */}
+        <section className="rounded-3xl border border-cream-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-bold text-charcoal-950 sm:text-xl">
+                1. {t.quiz.q1Title}
+              </h2>
+              <p className="text-xs text-stone-600">{t.quiz.q1Desc}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowUnsureGuide((s) => !s)}
+              className="inline-flex items-center gap-1 rounded-lg bg-cream-100 px-3 py-1.5 text-xs font-semibold text-charcoal-900 hover:bg-cream-200"
+            >
+              <Info className="h-3.5 w-3.5 text-gold-600" aria-hidden="true" />
+              {t.quiz.unsureGuideTitle}
+            </button>
+          </div>
 
-      {/* Question Card */}
-      <div className="mt-8 rounded-3xl border border-cream-200 bg-white p-6 shadow-sm sm:p-8">
-        {step === 1 && (
-          <div>
-            <h2 className="font-display text-2xl font-bold text-charcoal-950">
-              {t.quiz.q1Title}
+          {showUnsureGuide && (
+            <div
+              data-testid="unsure-face-guide"
+              className="mt-3 rounded-2xl border border-gold-400/40 bg-gold-300/15 p-3.5 text-xs text-charcoal-900"
+            >
+              <ul className="list-disc space-y-1 pl-4">
+                {t.quiz.unsureGuideTips.map((tip) => (
+                  <li key={tip}>{tip}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div
+            role="radiogroup"
+            aria-label={t.quiz.q1Title}
+            className="mt-4 grid grid-cols-3 gap-2.5 sm:grid-cols-6"
+          >
+            {FACE_OPTIONS.map((option) => {
+              const selected = answers.faceShape === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  data-testid={`quiz-face-${option}`}
+                  onClick={() => toggleField("faceShape", option)}
+                  className={cn(
+                    "flex flex-col items-center rounded-2xl border p-3 text-center transition",
+                    selected
+                      ? "border-gold-500 bg-charcoal-950 text-cream-50 shadow-md"
+                      : "border-cream-200 bg-cream-50 text-charcoal-900 hover:border-gold-400"
+                  )}
+                >
+                  <FaceShapeIcon
+                    shape={option}
+                    className={cn(
+                      "h-10 w-9",
+                      selected ? "text-gold-400" : "text-charcoal-800"
+                    )}
+                  />
+                  <span className="mt-1.5 text-xs font-semibold">
+                    {t.labels.faceShape[option]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 2. Hair Type & 3. Current Hair Length */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <section className="rounded-3xl border border-cream-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-charcoal-950 sm:text-xl">
+              <Waves className="h-4.5 w-4.5 text-gold-600" aria-hidden="true" />
+              2. {t.quiz.q2Title}
             </h2>
-            <p className="mt-1.5 text-sm text-stone-600">{t.quiz.q1Desc}</p>
-
             <div
               role="radiogroup"
-              aria-label={t.quiz.q1Title}
-              className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3"
+              aria-label={t.quiz.q2Title}
+              className="mt-4 grid grid-cols-2 gap-2.5"
             >
-              {FACE_OPTIONS.map((option) => {
-                const selected = answers.faceShape === option;
+              {HAIR_TYPE_OPTIONS.map(({ id, hint }) => {
+                const selected = answers.hairType === id;
                 return (
                   <button
-                    key={option}
+                    key={id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    data-testid={`quiz-face-${option}`}
-                    onClick={() => {
-                      setAnswers((prev) => ({ ...prev, faceShape: option }));
-                      setError(null);
-                    }}
+                    data-testid={`quiz-hair-${id}`}
+                    onClick={() => toggleField("hairType", id)}
                     className={cn(
-                      "flex flex-col items-center rounded-2xl border p-4 text-center transition",
-                      option === "unsure" && "col-span-2 sm:col-span-3 sm:flex-row sm:justify-center sm:gap-3",
+                      "flex flex-col rounded-2xl border p-3.5 text-left transition",
                       selected
                         ? "border-gold-500 bg-charcoal-950 text-cream-50 shadow-md"
                         : "border-cream-200 bg-cream-50 text-charcoal-900 hover:border-gold-400"
                     )}
                   >
-                    <FaceShapeIcon
-                      shape={option}
-                      className={cn(
-                        option === "unsure" ? "h-10 w-9" : "h-14 w-12",
-                        selected ? "text-gold-400" : "text-charcoal-800"
+                    <span className="flex items-center justify-between text-sm font-bold">
+                      {t.labels.hairType[id]}
+                      {selected && (
+                        <Check className="h-4 w-4 text-gold-400" aria-hidden="true" />
                       )}
-                    />
-                    <span className="mt-2 text-sm font-semibold sm:mt-1.5">
-                      {t.labels.faceShape[option]}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-0.5 text-[11px]",
+                        selected ? "text-cream-200" : "text-stone-500"
+                      )}
+                    >
+                      {hint}
                     </span>
                   </button>
                 );
               })}
             </div>
+          </section>
 
-            {answers.faceShape === "unsure" && (
-              <div
-                data-testid="unsure-face-guide"
-                className="mt-5 rounded-2xl border border-gold-400/50 bg-gold-300/15 p-4 text-xs leading-relaxed text-charcoal-900 sm:text-sm"
-              >
-                <p className="flex items-center gap-2 font-semibold text-charcoal-950">
-                  <Info className="h-4 w-4 text-gold-600" aria-hidden="true" />
-                  {t.quiz.unsureGuideTitle}
-                </p>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-stone-700">
-                  {t.quiz.unsureGuideTips.map((tip) => (
-                    <li key={tip}>{tip}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-
-        {step === 2 && (
-          <div>
-            <h2 className="font-display text-2xl font-bold text-charcoal-950">
-              {t.quiz.q2Title}
+          <section className="rounded-3xl border border-cream-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-charcoal-950 sm:text-xl">
+              <Ruler className="h-4.5 w-4.5 text-gold-600" aria-hidden="true" />
+              3. {t.quiz.q3Title}
             </h2>
-            <p className="mt-1.5 text-sm text-stone-600">{t.quiz.q2Desc}</p>
-            <div
-              role="radiogroup"
-              aria-label={t.quiz.q2Title}
-              className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2"
-            >
-              {HAIR_TYPE_OPTIONS.map((option) => {
-                const selected = answers.hairType === option;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    data-testid={`quiz-hair-${option}`}
-                    onClick={() => {
-                      setAnswers((prev) => ({ ...prev, hairType: option }));
-                      setError(null);
-                    }}
-                    className={cn(
-                      "flex items-center justify-between rounded-2xl border px-5 py-4 text-left font-semibold transition",
-                      selected
-                        ? "border-gold-500 bg-charcoal-950 text-cream-50 shadow-md"
-                        : "border-cream-200 bg-cream-50 text-charcoal-900 hover:border-gold-400"
-                    )}
-                  >
-                    <span>{t.labels.hairType[option]}</span>
-                    {selected && (
-                      <Check className="h-4.5 w-4.5 text-gold-400" aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div>
-            <h2 className="font-display text-2xl font-bold text-charcoal-950">
-              {t.quiz.q3Title}
-            </h2>
-            <p className="mt-1.5 text-sm text-stone-600">{t.quiz.q3Desc}</p>
             <div
               role="radiogroup"
               aria-label={t.quiz.q3Title}
-              className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3"
+              className="mt-4 grid grid-cols-3 gap-2.5"
             >
-              {LENGTH_OPTIONS.map((option) => {
-                const selected = answers.currentHairLength === option;
+              {LENGTH_OPTIONS.map(({ id, hint }) => {
+                const selected = answers.currentHairLength === id;
                 return (
                   <button
-                    key={option}
+                    key={id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    data-testid={`quiz-length-${option}`}
-                    onClick={() => {
-                      setAnswers((prev) => ({
-                        ...prev,
-                        currentHairLength: option,
-                      }));
-                      setError(null);
-                    }}
+                    data-testid={`quiz-length-${id}`}
+                    onClick={() => toggleField("currentHairLength", id)}
                     className={cn(
-                      "flex flex-col items-center rounded-2xl border px-5 py-5 text-center font-semibold transition",
+                      "flex flex-col items-center justify-center rounded-2xl border p-3.5 text-center transition",
                       selected
                         ? "border-gold-500 bg-charcoal-950 text-cream-50 shadow-md"
                         : "border-cream-200 bg-cream-50 text-charcoal-900 hover:border-gold-400"
                     )}
                   >
-                    <span>{t.labels.hairLength[option]}</span>
-                    {selected && (
-                      <Check className="mt-2 h-4 w-4 text-gold-400" aria-hidden="true" />
-                    )}
+                    <span className="text-sm font-bold">
+                      {t.labels.hairLength[id]}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-0.5 text-[11px]",
+                        selected ? "text-cream-200" : "text-stone-500"
+                      )}
+                    >
+                      {hint}
+                    </span>
                   </button>
                 );
               })}
             </div>
-          </div>
-        )}
+          </section>
+        </div>
 
-        {step === 4 && (
-          <div>
-            <h2 className="font-display text-2xl font-bold text-charcoal-950">
-              {t.quiz.q4Title}
+        {/* 4. Maintenance & 5. Overall Style */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <section className="rounded-3xl border border-cream-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="font-display text-lg font-bold text-charcoal-950 sm:text-xl">
+              4. {t.quiz.q4Title}
             </h2>
-            <p className="mt-1.5 text-sm text-stone-600">{t.quiz.q4Desc}</p>
             <div
               role="radiogroup"
               aria-label={t.quiz.q4Title}
-              className="mt-6 space-y-3"
+              className="mt-4 grid grid-cols-3 gap-2.5"
             >
               {MAINTENANCE_OPTIONS.map((option) => {
                 const selected = answers.maintenancePreference === option;
@@ -350,137 +380,140 @@ export function QuizClient() {
                     role="radio"
                     aria-checked={selected}
                     data-testid={`quiz-maintenance-${option}`}
-                    onClick={() => {
-                      setAnswers((prev) => ({
-                        ...prev,
-                        maintenancePreference: option,
-                      }));
-                      setError(null);
-                    }}
+                    onClick={() => toggleField("maintenancePreference", option)}
                     className={cn(
-                      "flex w-full items-start justify-between gap-4 rounded-2xl border px-5 py-4 text-left transition",
+                      "flex flex-col rounded-2xl border p-3.5 text-left transition",
                       selected
                         ? "border-gold-500 bg-charcoal-950 text-cream-50 shadow-md"
                         : "border-cream-200 bg-cream-50 text-charcoal-900 hover:border-gold-400"
                     )}
                   >
-                    <div>
-                      <p className="font-semibold">
-                        {t.labels.maintenance[option]}
-                      </p>
-                      <p
-                        className={cn(
-                          "mt-1 text-xs leading-relaxed sm:text-sm",
-                          selected ? "text-cream-200" : "text-stone-600"
-                        )}
-                      >
-                        {t.quiz.maintenanceDesc[option]}
-                      </p>
-                    </div>
-                    {selected && (
-                      <Check
-                        className="mt-1 h-4.5 w-4.5 shrink-0 text-gold-400"
-                        aria-hidden="true"
-                      />
-                    )}
+                    <span className="text-sm font-bold">
+                      {t.labels.maintenance[option]}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-1 line-clamp-2 text-[11px]",
+                        selected ? "text-cream-200" : "text-stone-500"
+                      )}
+                    >
+                      {t.quiz.maintenanceDesc[option]}
+                    </span>
                   </button>
                 );
               })}
             </div>
-          </div>
-        )}
+          </section>
 
-        {step === 5 && (
-          <div>
-            <h2 className="font-display text-2xl font-bold text-charcoal-950">
-              {t.quiz.q5Title}
+          <section className="rounded-3xl border border-cream-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="font-display text-lg font-bold text-charcoal-950 sm:text-xl">
+              5. {t.quiz.q5Title}
             </h2>
-            <p className="mt-1.5 text-sm text-stone-600">{t.quiz.q5Desc}</p>
             <div
               role="radiogroup"
               aria-label={t.quiz.q5Title}
-              className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2"
+              className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3"
             >
-              {STYLE_OPTIONS.map((option) => {
-                const selected = answers.preferredStyle === option;
+              {STYLE_OPTIONS.map(({ id, icon: Icon }) => {
+                const selected = answers.preferredStyle === id;
                 return (
                   <button
-                    key={option}
+                    key={id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    data-testid={`quiz-style-${option}`}
-                    onClick={() => {
-                      setAnswers((prev) => ({ ...prev, preferredStyle: option }));
-                      setError(null);
-                    }}
+                    data-testid={`quiz-style-${id}`}
+                    onClick={() => toggleField("preferredStyle", id)}
                     className={cn(
-                      "flex items-center justify-between rounded-2xl border px-5 py-4 text-left font-semibold transition",
+                      "flex items-center gap-2 rounded-2xl border px-3.5 py-3 text-left text-sm font-bold transition",
                       selected
                         ? "border-gold-500 bg-charcoal-950 text-cream-50 shadow-md"
                         : "border-cream-200 bg-cream-50 text-charcoal-900 hover:border-gold-400"
                     )}
                   >
-                    <span>{t.labels.category[option]}</span>
-                    {selected && (
-                      <Check className="h-4.5 w-4.5 text-gold-400" aria-hidden="true" />
-                    )}
+                    <Icon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        selected ? "text-gold-400" : "text-gold-600"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{t.labels.category[id]}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
-        )}
+          </section>
+        </div>
 
-        {/* Validation Error */}
-        {error && (
-          <div
-            role="alert"
-            data-testid="quiz-error"
-            className="mt-5 flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 ring-1 ring-red-200"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Navigation Controls */}
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-cream-200 pt-6">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleBack}
-              disabled={step === 1}
-              data-testid="quiz-back-btn"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cream-300 bg-white px-4 py-2.5 text-sm font-semibold text-charcoal-900 transition hover:border-gold-400 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>{t.common.back}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleRestart}
-              data-testid="quiz-restart-btn"
-              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-medium text-stone-600 transition hover:bg-cream-100 hover:text-charcoal-950"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.common.restart}</span>
-            </button>
-          </div>
-
+        {/* Submit / Reset Bar */}
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             type="button"
-            onClick={handleNext}
-            data-testid="quiz-next-btn"
-            className="inline-flex items-center gap-2 rounded-xl bg-gold-500 px-6 py-2.5 text-sm font-semibold text-charcoal-950 shadow-sm transition hover:bg-gold-400"
+            onClick={handleFindHairstyles}
+            data-testid="find-my-hairstyles-btn"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gold-500 px-8 py-4 text-base font-bold text-charcoal-950 shadow-md transition hover:bg-gold-400"
           >
-            <span>
-              {step === TOTAL_STEPS ? t.quiz.seeResults : t.common.next}
-            </span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
+            <span>{t.common.findMyHairstylesCta}</span>
           </button>
+
+          {selectedCount > 0 && (
+            <button
+              type="button"
+              onClick={handleReset}
+              data-testid="quiz-restart-btn"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cream-300 bg-white px-4 py-3.5 text-sm font-semibold text-charcoal-900 hover:border-gold-400"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span>{t.common.restart}</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Inline Recommendation Results */}
+      {results && (
+        <div
+          ref={resultsRef}
+          id="quiz-results"
+          data-testid="recommendations-grid"
+          className="mt-14 scroll-mt-20 border-t border-cream-200 pt-10"
+        >
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-charcoal-950 sm:text-3xl">
+                {t.quiz.resultsTitle}
+              </h2>
+              <p className="mt-1 text-sm text-stone-600">
+                {t.quiz.resultsSubtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-gold-400/40 bg-gold-300/15 p-3.5 text-xs text-charcoal-900">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" />
+            <p>{t.quiz.disclaimer}</p>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {(results.hasStrongMatches
+              ? results.recommendations
+              : results.alternatives
+            ).map((rec, index) => (
+              <HairstyleCard
+                key={rec.hairstyle.id}
+                hairstyle={rec.hairstyle}
+                priority={index < 3}
+                score={rec.score}
+                requiresGrowingOut={rec.requiresGrowingOut}
+                explanation={formatExplanation(rec, answers.preferredStyle)}
+                showExtendedDetails={index === 0}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

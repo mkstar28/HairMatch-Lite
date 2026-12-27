@@ -1,3 +1,4 @@
+import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { VirtualTryOnClient } from "@/components/try-on/VirtualTryOnClient";
 
@@ -11,5 +12,15 @@ export const metadata: Metadata = {
 };
 
 export default function VirtualTryOnPage() {
-  return <VirtualTryOnClient />;
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-6xl px-4 py-14 text-sm text-stone-600 sm:px-6 lg:px-8">
+          Loading AI Virtual Try-On…
+        </div>
+      }
+    >
+      <VirtualTryOnClient />
+    </Suspense>
+  );
 }

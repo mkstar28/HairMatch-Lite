@@ -28,7 +28,7 @@ test.describe("HairMatch Lite Phase 1 E2E", () => {
     page,
   }) => {
     await page.goto("/hairstyles");
-    await expect(page.getByTestId("catalog-results-count")).toContainText("20");
+    await expect(page.getByTestId("catalog-results-count")).toContainText("24");
 
     // Search
     await page.getByLabel(/Search hairstyles/i).fill("crop");
@@ -39,9 +39,9 @@ test.describe("HairMatch Lite Phase 1 E2E", () => {
     await page.getByLabel(/Search hairstyles/i).fill("zz-no-such-cut");
     await expect(page.getByTestId("catalog-empty-state")).toBeVisible();
 
-    // Clear filters resets back to 20
+    // Clear filters resets back to 24
     await page.getByRole("button", { name: /Clear All Filters/i }).first().click();
-    await expect(page.getByTestId("catalog-results-count")).toContainText("20");
+    await expect(page.getByTestId("catalog-results-count")).toContainText("24");
 
     // Detail page
     await page.getByTestId("hairstyle-card-textured-crop").getByRole("link", { name: /View Details/i }).click();
@@ -58,54 +58,53 @@ test.describe("HairMatch Lite Phase 1 E2E", () => {
     await expect(
       page.locator("text=/Copied to clipboard|Clipboard unavailable/i")
     ).toBeVisible();
+
+    // Multi-angle gallery controls work across Front, Left, Right, and Back views
+    await expect(page.getByTestId("multi-angle-gallery")).toBeVisible();
+    await expect(page.getByTestId("gallery-active-label")).toContainText("Front View");
+    await page.getByTestId("gallery-thumb-left").click();
+    await expect(page.getByTestId("gallery-active-label")).toContainText("Left-Side View");
+    await page.getByTestId("gallery-thumb-right").click();
+    await expect(page.getByTestId("gallery-active-label")).toContainText("Right-Side View");
+    await page.getByTestId("gallery-thumb-back").click();
+    await expect(page.getByTestId("gallery-active-label")).toContainText("Back View");
+    await page.getByTestId("gallery-thumb-front").click();
+    await page.getByTestId("gallery-fullscreen-btn").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByLabel("Close fullscreen viewer").click();
+    await expect(page.getByRole("dialog")).toBeHidden();
   });
 
-  test("recommendation quiz validates steps, handles unsure guide, navigates back/next, and shows results", async ({
+  test("single-page questionnaire supports optional skipping, selection progress, and inline recommendations with AI Try-On CTA", async ({
     page,
   }) => {
     await page.goto("/quiz");
 
-    // Attempting to advance without selecting triggers validation error
-    await page.getByTestId("quiz-next-btn").click();
-    await expect(page.getByTestId("quiz-error")).toBeVisible();
-
-    // Selecting 'unsure' shows self-check guide
-    await page.getByTestId("quiz-face-unsure").click();
-    await expect(page.getByTestId("unsure-face-guide")).toBeVisible();
-
-    // Change to oval and proceed
-    await page.getByTestId("quiz-face-oval").click();
-    await page.getByTestId("quiz-next-btn").click();
-
-    // Step 2: Hair type
-    await page.getByTestId("quiz-hair-straight").click();
-    await page.getByTestId("quiz-next-btn").click();
-
-    // Go back and confirm previous selection preserved
-    await page.getByTestId("quiz-back-btn").click();
-    await expect(page.getByTestId("quiz-hair-straight")).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
-    await page.getByTestId("quiz-next-btn").click();
-
-    // Step 3: Length
-    await page.getByTestId("quiz-length-short").click();
-    await page.getByTestId("quiz-next-btn").click();
-
-    // Step 4: Maintenance
-    await page.getByTestId("quiz-maintenance-low").click();
-    await page.getByTestId("quiz-next-btn").click();
-
-    // Step 5: Style
-    await page.getByTestId("quiz-style-modern").click();
-    await page.getByTestId("quiz-next-btn").click();
-
-    await expect(page).toHaveURL(/\/recommendations/);
+    // Initially 0 / 5 selected; clicking Find My Hairstyles with skipped options still generates recommendations
+    await expect(page.getByTestId("quiz-progress-text")).toContainText("0 / 5");
+    await page.getByTestId("find-my-hairstyles-btn").click();
     await expect(page.getByTestId("recommendations-grid")).toBeVisible();
-    await expect(page.getByTestId("creator-branding")).toContainText(
-      "Powered by MK Star"
-    );
+
+    // Select preferences on the same page
+    await page.getByTestId("quiz-face-oval").click();
+    await page.getByTestId("quiz-hair-straight").click();
+    await page.getByTestId("quiz-length-short").click();
+    await page.getByTestId("quiz-maintenance-low").click();
+    await page.getByTestId("quiz-style-bold").click();
+    await expect(page.getByTestId("quiz-progress-text")).toContainText("5 / 5");
+
+    await page.getByTestId("find-my-hairstyles-btn").click();
+    await expect(page.getByTestId("recommendations-grid")).toBeVisible();
+
+    // Clicking "Try This Hairstyle with AI" directly on a recommended card preserves the hairstyle
+    const firstTryAiBtn = page
+      .getByTestId("recommendations-grid")
+      .locator('[data-testid^="try-ai-btn-"]')
+      .first();
+    const testId = await firstTryAiBtn.getAttribute("data-testid");
+    const slug = testId?.replace("try-ai-btn-", "") || "";
+    await firstTryAiBtn.click();
+    await expect(page).toHaveURL(new RegExp(`/virtual-try-on\\?style=${slug}`));
   });
 
   test("favorites persist across reload and support removal + empty state", async ({

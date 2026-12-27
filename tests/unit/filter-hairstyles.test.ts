@@ -8,12 +8,24 @@ import {
 } from "@/lib/filter-hairstyles";
 
 describe("Hairstyle Catalog & Filters", () => {
-  it("contains at least 20 unique hairstyle entries", () => {
+  it("contains at least 20 unique hairstyle entries with real non-SVG images and full details", () => {
     expect(HAIRSTYLES.length).toBeGreaterThanOrEqual(20);
     const ids = new Set(HAIRSTYLES.map((h) => h.id));
     const slugs = new Set(HAIRSTYLES.map((h) => h.slug));
     expect(ids.size).toBe(HAIRSTYLES.length);
     expect(slugs.size).toBe(HAIRSTYLES.length);
+
+    for (const style of HAIRSTYLES) {
+      expect(style.imagePath.endsWith(".svg")).toBe(false);
+      expect(style.gallery?.front).toBe(style.imagePath);
+      expect(style.gallery?.left).toBe(`/images/hairstyles/${style.slug}-left.webp`);
+      expect(style.gallery?.right).toBe(`/images/hairstyles/${style.slug}-right.webp`);
+      expect(style.gallery?.back).toBe(`/images/hairstyles/${style.slug}-back.webp`);
+      expect(style.suitableFaceShapes.length).toBeGreaterThan(0);
+      expect(style.suitableHairTypes.length).toBeGreaterThan(0);
+      expect(style.barberInstructions.length).toBeGreaterThan(10);
+      expect(style.stylingSteps.length).toBeGreaterThan(0);
+    }
   });
 
   it("filters by search query across names and keywords", () => {

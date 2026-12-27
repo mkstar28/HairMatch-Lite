@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { HairstyleImage } from "@/components/hairstyles/HairstyleImage";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { ComparisonSlider } from "@/components/try-on/ComparisonSlider";
 import { CREDIT_PACKS } from "@/config/ai";
@@ -29,13 +30,24 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { UserAiStatus, VirtualTryOnResult } from "@/types/ai-tryon";
 
+const SELECTED_STYLE_STORAGE_KEY = "hairmatch_lite_tryon_selected_style_v1";
+
 export function VirtualTryOnClient() {
   const { t } = useLanguage();
+  const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [selectedStyleId, setSelectedStyleId] = useState<string>(
-    HAIRSTYLES[0]?.id || "hs-textured-crop"
-  );
+  const [selectedStyleId, setSelectedStyleId] = useState<string>(() => {
+    const slugParam = searchParams.get("style");
+    const idParam = searchParams.get("hairstyleId");
+    const bySlug = slugParam
+      ? HAIRSTYLES.find((h) => h.slug === slugParam)?.id
+      : undefined;
+    const byId = idParam
+      ? HAIRSTYLES.find((h) => h.id === idParam)?.id
+      : undefined;
+    return bySlug || byId || HAIRSTYLES[0]?.id || "hs-textured-crop";
+  });
   const [selfie, setSelfie] = useState<ProcessedSelfie | null>(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -70,6 +82,33 @@ export function VirtualTryOnClient() {
   }, []);
 
   useEffect(() => {
+    const slugParam = searchParams.get("style");
+    const idParam = searchParams.get("hairstyleId");
+    const matched =
+      (slugParam && HAIRSTYLES.find((h) => h.slug === slugParam)) ||
+      (idParam && HAIRSTYLES.find((h) => h.id === idParam));
+
+    if (matched) {
+      setSelectedStyleId(matched.id);
+      try {
+        window.sessionStorage.setItem(SELECTED_STYLE_STORAGE_KEY, matched.id);
+      } catch {
+        // Ignore storage errors
+      }
+      return;
+    }
+
+    try {
+      const saved = window.sessionStorage.getItem(SELECTED_STYLE_STORAGE_KEY);
+      if (saved && HAIRSTYLES.some((h) => h.id === saved)) {
+        setSelectedStyleId(saved);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     void loadStatus();
     void trackCentralizedEvent({
       eventName: "try_on_page_opened",
@@ -83,6 +122,23 @@ export function VirtualTryOnClient() {
     });
   }, [loadStatus]);
 
+  useEffect(() => {
+    if (status?.isAuthenticated) {
+      try {
+        if (window.sessionStorage.getItem("hairmatch_google_login_pending") === "1") {
+          window.sessionStorage.removeItem("hairmatch_google_login_pending");
+          void trackCentralizedEvent({
+            eventName: "returning_visitor_detected",
+            featurePhase: "phase2",
+            metadata: { auth_provider: "google_completed" },
+          });
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [status?.isAuthenticated]);
+
   const isDemoMode =
     !status || !status.supabaseConfigured || !status.aiConfigured;
 
@@ -90,6 +146,11 @@ export function VirtualTryOnClient() {
     setSelectedStyleId(id);
     setResult(null);
     setDeletedNotice(false);
+    try {
+      window.sessionStorage.setItem(SELECTED_STYLE_STORAGE_KEY, id);
+    } catch {
+      // Ignore storage errors
+    }
     void trackCentralizedEvent({
       eventName: "try_on_hairstyle_selected",
       featurePhase: "phase2",
@@ -149,6 +210,39 @@ export function VirtualTryOnClient() {
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return;
+
+    setAuthBusy(true);
+    setAuthMessage(null);
+    try {
+      window.sessionStorage.setItem(SELECTED_STYLE_STORAGE_KEY, selectedStyle.id);
+      window.sessionStorage.setItem("hairmatch_google_login_pending", "1");
+    } catch {
+      // Ignore storage errors
+    }
+
+    void trackCentralizedEvent({
+      eventName: "try_on_button_clicked",
+      featurePhase: "phase2",
+      hairstyleId: selectedStyle.id,
+      metadata: { auth_provider: "google_initiated" },
+    });
+
+    const nextPath = `/virtual-try-on?style=${encodeURIComponent(selectedStyle.slug)}`;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+      },
+    });
+    if (error) {
+      setAuthMessage(error.message);
+      setAuthBusy(false);
+    }
+  };
+
   const handleAuthSubmit = async (mode: "signin" | "signup") => {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) return;
@@ -156,12 +250,18 @@ export function VirtualTryOnClient() {
     setAuthBusy(true);
     setAuthMessage(null);
     try {
+      try {
+        window.sessionStorage.setItem(SELECTED_STYLE_STORAGE_KEY, selectedStyle.id);
+      } catch {
+        // Ignore storage errors
+      }
+      const nextPath = `/virtual-try-on?style=${encodeURIComponent(selectedStyle.slug)}`;
       if (mode === "signup") {
         const { error } = await supabase.auth.signUp({
           email: authEmail.trim(),
           password: authPassword,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=/virtual-try-on`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
           },
         });
         setAuthMessage(
@@ -245,7 +345,15 @@ export function VirtualTryOnClient() {
         body: formData,
       });
 
-      const data = await res.json();
+      let data: Record<string, unknown> = {};
+      try {
+        data = (await res.json()) as Record<string, unknown>;
+      } catch {
+        data = {
+          errorCode: "invalid_server_response",
+          message: `Server returned status ${res.status}. Please try again.`,
+        };
+      }
 
       if (!res.ok) {
         const code = data.errorCode as string | undefined;
@@ -276,13 +384,17 @@ export function VirtualTryOnClient() {
             featurePhase: "phase2",
             hairstyleId: selectedStyle.id,
           });
-          setGenError(data.message || "Could not generate preview.");
+          setGenError(
+            typeof data.message === "string"
+              ? data.message
+              : "Could not generate preview."
+          );
         }
         await loadStatus();
         return;
       }
 
-      const typed = data as VirtualTryOnResult;
+      const typed = data as unknown as VirtualTryOnResult;
       setResult(typed);
       void trackCentralizedEvent({
         eventName: "ai_generation_succeeded",
@@ -307,14 +419,32 @@ export function VirtualTryOnClient() {
     }
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!result) return;
-    const link = document.createElement("a");
-    link.href = result.previewUrl;
-    link.download = `hairmatch-${selectedStyle.slug}-preview.jpg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = `hairmatch-${selectedStyle.slug}-preview.jpg`;
+    try {
+      if (result.previewUrl.startsWith("data:")) {
+        const link = document.createElement("a");
+        link.href = result.previewUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        const res = await fetch(result.previewUrl);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(blobUrl);
+      }
+    } catch {
+      window.open(result.previewUrl, "_blank", "noopener,noreferrer");
+    }
 
     void trackCentralizedEvent({
       eventName: "preview_downloaded",
@@ -407,7 +537,43 @@ export function VirtualTryOnClient() {
                   {t.tryOn.signInDesc}
                 </p>
               </div>
-              <div className="space-y-2.5">
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={handleGoogleSignIn}
+                  data-testid="google-signin-btn"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-cream-300 bg-white px-4 py-2.5 text-sm font-semibold text-charcoal-950 shadow-sm transition hover:border-gold-500 hover:bg-cream-50 disabled:opacity-50"
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                  <span>{t.common.continueWithGoogle}</span>
+                </button>
+
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-cream-200" />
+                  <span className="mx-3 shrink text-[11px] font-medium uppercase text-stone-400">
+                    or email
+                  </span>
+                  <div className="flex-grow border-t border-cream-200" />
+                </div>
+
                 <input
                   type="email"
                   value={authEmail}
@@ -465,9 +631,24 @@ export function VirtualTryOnClient() {
                 <div>
                   <p className="text-xs font-semibold text-stone-500">
                     {t.tryOn.creditsLabel} ({status.userEmail})
+                    {status.isAdmin && (
+                      <span className="ml-2 rounded-full bg-gold-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-gold-700">
+                        Admin ({status.dailyFreeLimit}/day)
+                      </span>
+                    )}
                   </p>
-                  <p className="text-lg font-bold text-charcoal-950">
-                    {status.creditsBalance} credit{status.creditsBalance === 1 ? "" : "s"}
+                  <p
+                    data-testid="daily-credits-display"
+                    className="text-lg font-bold text-charcoal-950"
+                  >
+                    {status.dailyFreeCredits} / {status.dailyFreeLimit} daily free
+                    {status.paidCredits > 0 && ` + ${status.paidCredits} paid`}
+                  </p>
+                  <p
+                    data-testid="next-reset-display"
+                    className="text-[11px] text-stone-500"
+                  >
+                    Resets daily at 12:00 AM IST
                   </p>
                 </div>
               </div>
@@ -510,13 +691,9 @@ export function VirtualTryOnClient() {
 
             <div className="mt-4 flex items-center gap-4 rounded-2xl bg-cream-50 p-3.5 ring-1 ring-cream-200">
               <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-charcoal-900">
-                <Image
-                  src={selectedStyle.imagePath}
-                  alt={selectedStyle.imageAlt}
-                  fill
-                  unoptimized={selectedStyle.imagePath.endsWith(".svg")}
+                <HairstyleImage
+                  hairstyle={selectedStyle}
                   sizes="64px"
-                  className="object-cover object-top"
                 />
               </div>
               <div className="min-w-0">
@@ -639,6 +816,18 @@ export function VirtualTryOnClient() {
               <p>{t.tryOn.privacySummary}</p>
             </div>
 
+            {!isDemoMode &&
+              status?.isAuthenticated &&
+              status.isEmailVerified &&
+              status.creditsBalance < 1 && (
+                <div
+                  data-testid="daily-limit-exhausted-banner"
+                  className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 sm:text-sm"
+                >
+                  You have used your daily free AI allowance ({status.dailyFreeLimit}/day). It resets at 12:00 AM IST.
+                </div>
+              )}
+
             {genError && (
               <div
                 role="alert"
@@ -695,20 +884,35 @@ export function VirtualTryOnClient() {
             )}
 
             {result ? (
-              <ComparisonSlider
-                originalUrl={result.originalUrl}
-                previewUrl={result.previewUrl}
-                hairstyleName={result.hairstyleName}
-                originalLabel={t.tryOn.originalLabel}
-                aiPreviewLabel={t.tryOn.aiPreviewLabel}
-                downloadLabel={t.tryOn.downloadPreview}
-                deleteLabel={t.tryOn.deleteImages}
-                disclaimer={t.tryOn.disclaimer}
-                isDemo={result.isDemo}
-                onDownload={handleDownload}
-                onDelete={handleDeleteImages}
-                deleting={isDeleting}
-              />
+              <div className="space-y-4">
+                <div
+                  data-testid="generation-success-banner"
+                  className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 sm:text-sm"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {result.isDemo
+                      ? "Demo preview ready."
+                      : result.reusedCache
+                        ? "Loaded your saved preview (no extra credit used)."
+                        : `AI preview generated via ${result.providerName}. Remaining credits: ${result.remainingCredits}.`}
+                  </span>
+                </div>
+                <ComparisonSlider
+                  originalUrl={result.originalUrl}
+                  previewUrl={result.previewUrl}
+                  hairstyleName={result.hairstyleName}
+                  originalLabel={t.tryOn.originalLabel}
+                  aiPreviewLabel={t.tryOn.aiPreviewLabel}
+                  downloadLabel={t.tryOn.downloadPreview}
+                  deleteLabel={t.tryOn.deleteImages}
+                  disclaimer={t.tryOn.disclaimer}
+                  isDemo={result.isDemo}
+                  onDownload={handleDownload}
+                  onDelete={handleDeleteImages}
+                  deleting={isDeleting}
+                />
+              </div>
             ) : (
               <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-dashed border-cream-300 bg-cream-50 px-6 py-12 text-center">
                 <Sparkles className="h-10 w-10 text-gold-500" aria-hidden="true" />

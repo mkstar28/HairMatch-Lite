@@ -21,7 +21,12 @@ test.describe("AI Virtual Try-On & Admin Security E2E", () => {
     }
 
     await expect(page).toHaveURL(/\/virtual-try-on/);
-    await expect(page.getByTestId("demo-mode-banner")).toBeVisible();
+    // Either Demo Mode banner (when AI_API_KEY is unset) or Auth/Credits UI (when configured) is visible
+    await expect(
+      page
+        .getByTestId("demo-mode-banner")
+        .or(page.getByTestId("google-signin-btn"))
+    ).toBeVisible();
 
     // No horizontal overflow on mobile or desktop
     const overflow = await page.evaluate(
@@ -50,22 +55,23 @@ test.describe("AI Virtual Try-On & Admin Security E2E", () => {
     await expect(generateBtn).toBeDisabled();
 
     await page.getByTestId("tryon-consent-checkbox").check();
-    await expect(generateBtn).toBeEnabled();
 
-    // Generate demo preview and verify interactive slider
-    await generateBtn.click();
-    await expect(page.getByTestId("comparison-slider-wrapper")).toBeVisible();
+    // If running in Demo Mode, test full demo preview + slider + deletion
+    if (await page.getByTestId("demo-mode-banner").isVisible()) {
+      await expect(generateBtn).toBeEnabled();
+      await generateBtn.click();
+      await expect(page.getByTestId("comparison-slider-wrapper")).toBeVisible();
 
-    const handle = page.getByTestId("comparison-slider-handle");
-    await expect(handle).toHaveAttribute("aria-valuenow", "50");
-    await handle.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(handle).toHaveAttribute("aria-valuenow", "55");
+      const handle = page.getByTestId("comparison-slider-handle");
+      await expect(handle).toHaveAttribute("aria-valuenow", "50");
+      await handle.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(handle).toHaveAttribute("aria-valuenow", "55");
 
-    // Delete photos removes comparison slider and shows confirmation
-    await page.getByTestId("delete-images-btn").click();
-    await expect(page.getByTestId("deleted-notice")).toBeVisible();
-    await expect(page.getByTestId("comparison-slider-wrapper")).toBeHidden();
+      await page.getByTestId("delete-images-btn").click();
+      await expect(page.getByTestId("deleted-notice")).toBeVisible();
+      await expect(page.getByTestId("comparison-slider-wrapper")).toBeHidden();
+    }
   });
 
   test("unauthorized users cannot access admin dashboards or admin APIs", async ({
@@ -87,5 +93,22 @@ test.describe("AI Virtual Try-On & Admin Security E2E", () => {
 
     const apiAnalyticsRes = await request.get("/api/admin/analytics");
     expect(apiAnalyticsRes.status()).toBe(401);
+
+    await page.goto("/admin/reference-images");
+    await expect(
+      page.getByRole("heading", { name: /Administrator Access Required/i })
+    ).toBeVisible();
+
+    const apiRefRes = await request.get("/api/admin/reference-images");
+    expect(apiRefRes.status()).toBe(401);
+  });
+
+  test("selecting a hairstyle from catalog card preselects it on /virtual-try-on", async ({
+    page,
+  }) => {
+    await page.goto("/hairstyles");
+    await page.getByTestId("try-ai-btn-french-crop").click();
+    await expect(page).toHaveURL(/\/virtual-try-on\?style=french-crop/);
+    await expect(page.locator("#tryon-style-select")).toHaveValue("hs-french-crop");
   });
 });

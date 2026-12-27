@@ -14,7 +14,12 @@ export type HairLength = "short" | "medium" | "long";
 
 export type MaintenanceLevel = "low" | "medium" | "high";
 
-export type StyleCategory = "classic" | "modern" | "trendy" | "professional";
+export type StyleCategory =
+  | "classic"
+  | "modern"
+  | "trendy"
+  | "professional"
+  | "bold";
 
 export type Locale = "en" | "ta" | "hi";
 
@@ -24,6 +29,15 @@ export interface LocalizedText {
   hi?: string;
 }
 
+export interface HairstyleGallery {
+  front: string;
+  left?: string;
+  right?: string;
+  back?: string;
+  /** Optional 8–16 consistent frames for horizontal-drag 360° viewing */
+  rotationFrames?: string[];
+}
+
 export interface Hairstyle {
   id: string;
   slug: string;
@@ -31,6 +45,7 @@ export interface Hairstyle {
   description: LocalizedText;
   imagePath: string;
   imageAlt: string;
+  gallery?: HairstyleGallery;
   imageSource: {
     provider: string;
     license: string;

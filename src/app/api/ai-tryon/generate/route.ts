@@ -10,6 +10,7 @@ import {
   computePhotoSha256,
   validateUploadedImageBuffer,
 } from "@/lib/image-validation";
+import { prepareImageForAiEdit } from "@/lib/server-image";
 import { getAuthenticatedUser } from "@/lib/supabase/auth-helpers";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -118,13 +119,35 @@ export async function POST(request: Request) {
 
   const adminClient = createSupabaseAdminClient()!;
 
-  // Ensure verified user has their free credit row
-  await adminClient.rpc("ensure_user_free_credit", {
-    p_user_id: user.userId,
-    p_email: user.email,
-    p_email_verified: user.emailVerified,
-    p_free_limit: cfg.freePreviewLimit,
-  });
+  const userDailyLimit = user.isAdmin
+    ? cfg.adminDailyPreviewLimit
+    : cfg.freePreviewLimit;
+
+  // Ensure verified user has their daily free credit row
+  const { error: creditInitErr } = await adminClient.rpc(
+    "ensure_user_free_credit",
+    {
+      p_user_id: user.userId,
+      p_email: user.email,
+      p_email_verified: user.emailVerified,
+      p_free_limit: cfg.freePreviewLimit,
+      p_is_admin: user.isAdmin,
+      p_admin_daily_limit: cfg.adminDailyPreviewLimit,
+    }
+  );
+
+  if (creditInitErr) {
+    const isPerm = creditInitErr.code === "42501";
+    return NextResponse.json(
+      {
+        errorCode: isPerm ? "database_permission_denied" : "database_setup_error",
+        message: isPerm
+          ? "Database permission denied (42501). Run supabase/migrations/20261225_003_grant_table_permissions.sql in Supabase SQL Editor."
+          : `Database setup error (${creditInitErr.code || "unknown"}): ${creditInitErr.message}`,
+      },
+      { status: 500 }
+    );
+  }
 
   // Record consent audit log
   await adminClient.from("consent_records").insert({
@@ -136,7 +159,7 @@ export async function POST(request: Request) {
 
   const photoHash = computePhotoSha256(imageBuffer);
 
-  // 5. Atomic reservation (checks kill switch, cache, credits, daily limit, monthly budget)
+  // 5. Atomic reservation (checks kill switch, cache, daily IST credits, daily global limit, monthly budget)
   const { data: reservation, error: reserveErr } = await adminClient.rpc(
     "reserve_ai_generation",
     {
@@ -151,6 +174,8 @@ export async function POST(request: Request) {
       p_estimated_cost_inr: cfg.estimatedCostPerGenInr,
       p_retention_hours: cfg.imageRetentionHours,
       p_idempotency_key: idempotencyKey,
+      p_is_admin: user.isAdmin,
+      p_user_daily_limit: userDailyLimit,
     }
   );
 
@@ -172,7 +197,7 @@ export async function POST(request: Request) {
     };
     const msgMap: Record<string, string> = {
       insufficient_credits:
-        "You have used your free AI preview. You can still explore hairstyles and grooming guides for free.",
+        `You have used your daily free AI allowance (${userDailyLimit}/day). Your free allowance resets at 12:00 AM IST.`,
       daily_limit_reached:
         "Free AI previews are temporarily unavailable. Please try again later.",
       monthly_budget_exhausted:
@@ -221,11 +246,62 @@ export async function POST(request: Request) {
   const requestId = reservation.request_id as string;
   const expiresAt = reservation.expires_at as string;
 
-  // 6. Call external AI image-editing provider
+  // 6. Prepare image (resize < 512x512 for Cloudflare FLUX.2 Klein 4B) and call AI provider
+  let aiInputBuffer: Buffer = imageBuffer;
+  let aiInputMime: "image/jpeg" | "image/png" | "image/webp" =
+    validation.detectedMime;
+  let outputWidth: number | undefined;
+  let outputHeight: number | undefined;
+
+  if (provider.providerName === "Cloudflare Workers AI") {
+    try {
+      const prepared = await prepareImageForAiEdit(imageBuffer);
+      aiInputBuffer = prepared.buffer;
+      aiInputMime = prepared.mimeType;
+      outputWidth = prepared.outputWidth;
+      outputHeight = prepared.outputHeight;
+    } catch {
+      const { data: finalized } = await adminClient.rpc(
+        "finalize_ai_generation",
+        {
+          p_request_id: requestId,
+          p_success: false,
+          p_actual_cost_inr: 0,
+          p_duration_ms: 0,
+          p_error_code: "image_preprocessing_failed",
+        }
+      );
+      return NextResponse.json(
+        {
+          errorCode: "invalid_image",
+          message:
+            "Could not process uploaded image. Your credit has been refunded.",
+          remainingCredits:
+            finalized?.remaining_credits ?? reservation.remaining_credits + 1,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   const aiResult = await provider.editHairstyle({
-    imageBuffer,
-    mimeType: validation.detectedMime,
+    imageBuffer: aiInputBuffer,
+    mimeType: aiInputMime,
     hairstyle,
+    width: outputWidth,
+    height: outputHeight,
+  });
+
+  // Sanitized server log (never logs tokens or user image data)
+  console.info("[AI Try-On]", {
+    requestId,
+    provider: aiResult.providerName,
+    model: aiResult.modelName,
+    success: aiResult.success,
+    httpStatus: aiResult.httpStatus ?? null,
+    errorCode: aiResult.errorCode ?? null,
+    durationMs: aiResult.durationMs,
+    neuronUsage: aiResult.neuronUsage ?? null,
   });
 
   if (!aiResult.success || !aiResult.outputBuffer) {
@@ -237,14 +313,18 @@ export async function POST(request: Request) {
       p_error_code: aiResult.errorCode || "provider_failed",
     });
 
+    const friendlyMessage =
+      aiResult.errorMessage ||
+      `AI preview generation failed (${aiResult.errorCode || "provider_failed"}). Your credit has been refunded automatically.`;
+
     return NextResponse.json(
       {
         errorCode: "generation_failed",
-        message:
-          "AI preview generation failed. Your credit has been refunded automatically.",
+        providerErrorCode: aiResult.errorCode || "provider_failed",
+        message: `${friendlyMessage} Your credit has been refunded automatically.`,
         remainingCredits: finalized?.remaining_credits ?? reservation.remaining_credits + 1,
       },
-      { status: 502 }
+      { status: aiResult.errorCode === "provider_rate_limit" ? 429 : 502 }
     );
   }
 

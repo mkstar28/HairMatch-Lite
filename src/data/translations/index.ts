@@ -45,6 +45,14 @@ export interface TranslationDictionary {
     faceShapes: string;
     hairTypes: string;
     styleCategories: string;
+    tryWithAi: string;
+    whySuitsYou: string;
+    barberInstructionsShort: string;
+    stylingTipsShort: string;
+    preferencesSelected: string;
+    skipOptionalHint: string;
+    findMyHairstylesCta: string;
+    continueWithGoogle: string;
   };
   labels: {
     faceShape: Record<FaceShape | "unsure", string>;
@@ -269,6 +277,14 @@ const EN: TranslationDictionary = {
     faceShapes: "Face Shapes",
     hairTypes: "Hair Types",
     styleCategories: "Style",
+    tryWithAi: "Try This Hairstyle with AI",
+    whySuitsYou: "Why this suits you",
+    barberInstructionsShort: "Barber instructions",
+    stylingTipsShort: "Styling tips",
+    preferencesSelected: "preferences selected",
+    skipOptionalHint: "All questions are optional — pick what you know or skip any.",
+    findMyHairstylesCta: "Find My Hairstyles",
+    continueWithGoogle: "Continue with Google",
   },
   labels: {
     faceShape: {
@@ -301,6 +317,7 @@ const EN: TranslationDictionary = {
       modern: "Modern",
       trendy: "Trendy",
       professional: "Professional",
+      bold: "Bold",
     },
   },
   home: {
@@ -571,6 +588,14 @@ const TA: PartialTranslation = {
     faceShapes: "முக வடிவம்",
     hairTypes: "முடி வகை",
     styleCategories: "பாணி",
+    tryWithAi: "AI மூலம் முயற்சி செய்",
+    whySuitsYou: "இது ஏன் பொருந்தும்",
+    barberInstructionsShort: "பார்பர் குறிப்புகள்",
+    stylingTipsShort: "ஸ்டைலிங் குறிப்புகள்",
+    preferencesSelected: "தேர்வுகள் செய்யப்பட்டன",
+    skipOptionalHint: "அனைத்து கேள்விகளும் விருப்பமானவை — தெரிந்ததைத் தேர்ந்தெடுக்கவும்.",
+    findMyHairstylesCta: "என் சிகை அலங்காரங்களைக் காட்டு",
+    continueWithGoogle: "Google உடன் தொடரவும்",
   },
   labels: {
     faceShape: {
@@ -603,6 +628,7 @@ const TA: PartialTranslation = {
       modern: "நவீனம்",
       trendy: "டிரெண்டி",
       professional: "அலுவலகம்",
+      bold: "துணிச்சலான",
     },
   },
   home: {
@@ -792,6 +818,14 @@ const HI: PartialTranslation = {
     faceShapes: "चेहरे का आकार",
     hairTypes: "बालों का प्रकार",
     styleCategories: "स्टाइल",
+    tryWithAi: "AI से यह हेयरस्टाइल ट्राई करें",
+    whySuitsYou: "यह आप पर क्यों सूट करेगा",
+    barberInstructionsShort: "बार्बर निर्देश",
+    stylingTipsShort: "स्टाइलिंग टिप्स",
+    preferencesSelected: "पसंद चुनी गईं",
+    skipOptionalHint: "सभी सवाल वैकल्पिक हैं — जो पता हो चुनें या स्किप करें।",
+    findMyHairstylesCta: "मेरे हेयरस्टाइल खोजें",
+    continueWithGoogle: "Google से जारी रखें",
   },
   labels: {
     faceShape: {
@@ -824,6 +858,7 @@ const HI: PartialTranslation = {
       modern: "मॉडर्न",
       trendy: "ट्रेंडी",
       professional: "प्रोफेशनल",
+      bold: "बोल्ड",
     },
   },
   home: {

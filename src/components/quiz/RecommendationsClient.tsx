@@ -34,6 +34,7 @@ const VALID_STYLE: readonly StyleCategory[] = [
   "modern",
   "trendy",
   "professional",
+  "bold",
 ];
 
 export function RecommendationsClient() {

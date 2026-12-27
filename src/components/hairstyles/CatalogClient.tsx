@@ -66,7 +66,9 @@ export function CatalogClient() {
   const updateUrl = (next: HairstyleFilters) => {
     const params = filtersToSearchParams(next);
     const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+    }
   };
 
   const handleFilterChange = <K extends keyof HairstyleFilters>(
@@ -112,7 +114,9 @@ export function CatalogClient() {
       category: "",
     };
     setFilters(cleared);
-    router.replace(pathname, { scroll: false });
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", pathname);
+    }
   };
 
   const active = hasActiveFilters(filters);

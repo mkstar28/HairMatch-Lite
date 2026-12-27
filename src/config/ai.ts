@@ -55,16 +55,43 @@ function parsePositiveNumber(raw: string | undefined, fallback: number): number 
 }
 
 export function getAiServerConfig() {
-  const aiProvider = (process.env.AI_PROVIDER || "openai").toLowerCase();
+  const aiProvider = (process.env.AI_PROVIDER || "cloudflare").toLowerCase();
   const aiApiKey = (process.env.AI_API_KEY || "").trim();
   const aiModel = (process.env.AI_MODEL || "gpt-image-1").trim();
+
+  const cloudflareAccountId = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+  const cloudflareApiToken = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
+  const cloudflareModel = (
+    process.env.CLOUDFLARE_MODEL || "@cf/black-forest-labs/flux-2-klein-4b"
+  ).trim();
+
+  const isCloudflareConfigured = Boolean(
+    cloudflareAccountId && cloudflareApiToken
+  );
+  const isOpenAiConfigured = Boolean(aiApiKey);
+
+  const isAiConfigured =
+    aiProvider === "cloudflare"
+      ? isCloudflareConfigured
+      : aiProvider === "openai"
+        ? isOpenAiConfigured
+        : false;
 
   return {
     aiProvider,
     aiApiKey,
     aiModel,
-    isAiConfigured: Boolean(aiApiKey) && aiProvider !== "mock",
+    cloudflareAccountId,
+    cloudflareApiToken,
+    cloudflareModel,
+    isCloudflareConfigured,
+    isOpenAiConfigured,
+    isAiConfigured,
     freePreviewLimit: parsePositiveNumber(process.env.FREE_PREVIEW_LIMIT, 1),
+    adminDailyPreviewLimit: parsePositiveNumber(
+      process.env.ADMIN_DAILY_PREVIEW_LIMIT,
+      20
+    ),
     dailyGlobalLimit: parsePositiveNumber(
       process.env.DAILY_GLOBAL_GENERATION_LIMIT,
       20
@@ -98,4 +125,23 @@ export function isSupabaseAdminConfigured(): boolean {
   return Boolean(
     isSupabaseConfigured() && process.env.SUPABASE_SERVICE_ROLE_KEY
   );
+}
+
+/**
+ * Returns the UTC ISO timestamp for the next 12:00 AM Asia/Kolkata (IST).
+ */
+export function getNextIstMidnightIso(now: Date = new Date()): string {
+  const istOffsetMs = 5.5 * 60 * 60 * 1000;
+  const istNow = new Date(now.getTime() + istOffsetMs);
+  const nextMidnightUtcMs =
+    Date.UTC(
+      istNow.getUTCFullYear(),
+      istNow.getUTCMonth(),
+      istNow.getUTCDate() + 1,
+      0,
+      0,
+      0,
+      0
+    ) - istOffsetMs;
+  return new Date(nextMidnightUtcMs).toISOString();
 }

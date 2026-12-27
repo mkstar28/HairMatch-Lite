@@ -58,7 +58,7 @@ export const ALTERNATIVE_THRESHOLD = 45;
 /**
  * Maximum number of primary recommendations returned.
  */
-export const MAX_RECOMMENDATIONS = 5;
+export const MAX_RECOMMENDATIONS = 6;
 
 function scoreFaceShape(
   hairstyle: Hairstyle,
@@ -101,7 +101,8 @@ function scoreHairType(
   maxPoints: number
 ): { points: number; matched: boolean; hairKey: HairType | "neutral" } {
   if (!hairType) {
-    return { points: 0, matched: false, hairKey: "neutral" };
+    // Skipped optional preference: award neutral baseline credit
+    return { points: Math.round(maxPoints * 0.7), matched: false, hairKey: "neutral" };
   }
 
   if (hairstyle.suitableHairTypes.includes(hairType)) {
@@ -135,7 +136,7 @@ function scoreHairLength(
 } {
   if (!currentLength) {
     return {
-      points: 0,
+      points: Math.round(maxPoints * 0.75),
       matched: false,
       requiresGrowingOut: false,
       lengthStatus: "ready",
@@ -184,7 +185,11 @@ function scoreMaintenance(
   maintenanceKey: MaintenanceLevel | "neutral";
 } {
   if (!preference) {
-    return { points: 0, matched: false, maintenanceKey: "neutral" };
+    return {
+      points: Math.round(maxPoints * 0.7),
+      matched: false,
+      maintenanceKey: hairstyle.maintenanceLevel,
+    };
   }
 
   const prefRank = MAINTENANCE_ORDER[preference];
@@ -225,14 +230,14 @@ function scoreStyleCategory(
   maxPoints: number
 ): { points: number; matched: boolean } {
   if (!preferredStyle) {
-    return { points: 0, matched: false };
+    return { points: Math.round(maxPoints * 0.6), matched: false };
   }
 
   if (hairstyle.styleCategories.includes(preferredStyle)) {
     return { points: maxPoints, matched: true };
   }
 
-  // Related aesthetic pairings (classic/professional, modern/trendy).
+  // Related aesthetic pairings (classic/professional, modern/trendy, bold/trendy).
   const isAdjacent =
     (preferredStyle === "classic" &&
       hairstyle.styleCategories.includes("professional")) ||
@@ -241,7 +246,11 @@ function scoreStyleCategory(
     (preferredStyle === "modern" &&
       hairstyle.styleCategories.includes("trendy")) ||
     (preferredStyle === "trendy" &&
-      hairstyle.styleCategories.includes("modern"));
+      (hairstyle.styleCategories.includes("modern") ||
+        hairstyle.styleCategories.includes("bold"))) ||
+    (preferredStyle === "bold" &&
+      (hairstyle.styleCategories.includes("trendy") ||
+        hairstyle.styleCategories.includes("modern")));
 
   return {
     points: isAdjacent ? Math.round(maxPoints * 0.5) : 0,

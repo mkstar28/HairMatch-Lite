@@ -64,13 +64,21 @@ export function AdminAiUsageClient() {
             Protected owner console. User selfies are never displayed here.
           </p>
         </div>
-        <Link
-          href="/admin/analytics"
-          className="inline-flex items-center gap-2 rounded-xl bg-charcoal-950 px-4 py-2.5 text-sm font-semibold text-gold-300 hover:bg-charcoal-800"
-        >
-          <BarChart3 className="h-4 w-4" aria-hidden="true" />
-          Open Full Analytics Dashboard
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/reference-images"
+            className="inline-flex items-center gap-2 rounded-xl border border-cream-300 bg-white px-4 py-2.5 text-sm font-semibold text-charcoal-950 hover:border-gold-400"
+          >
+            Generate Reference Photos
+          </Link>
+          <Link
+            href="/admin/analytics"
+            className="inline-flex items-center gap-2 rounded-xl bg-charcoal-950 px-4 py-2.5 text-sm font-semibold text-gold-300 hover:bg-charcoal-800"
+          >
+            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+            Open Full Analytics Dashboard
+          </Link>
+        </div>
       </div>
 
       {loading ? (

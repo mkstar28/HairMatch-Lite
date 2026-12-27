@@ -33,6 +33,7 @@ const VALID_CATEGORIES: readonly StyleCategory[] = [
   "modern",
   "trendy",
   "professional",
+  "bold",
 ];
 
 export function filterHairstyles(

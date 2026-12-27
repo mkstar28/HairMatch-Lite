@@ -29,7 +29,7 @@ export function validateClientImageFile(
  */
 export async function stripExifAndCompressImage(
   file: File,
-  maxDimension = 1024
+  maxDimension = 496
 ): Promise<ProcessedSelfie> {
   const objectUrl = URL.createObjectURL(file);
   try {

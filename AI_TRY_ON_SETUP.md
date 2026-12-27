@@ -9,17 +9,22 @@ This beginner-friendly guide walks you through setting up **AI Virtual Hairstyle
 ## 1. Create the Required Accounts (Free Tiers Available)
 
 1. **Supabase** ([supabase.com](https://supabase.com)) — free tier includes Auth, PostgreSQL, and Private Storage.
-2. **OpenAI Platform** ([platform.openai.com](https://platform.openai.com)) — used for real AI image editing (`gpt-image-1`). Keep billing capped in OpenAI's dashboard as an extra safety net.
-3. **Vercel** ([vercel.com](https://vercel.com)) — for hosting Next.js and optional scheduled cron cleanup.
+2. **Cloudflare Workers AI** ([dash.cloudflare.com](https://dash.cloudflare.com)) — primary low-cost / free-tier image-editing provider (`@cf/black-forest-labs/flux-2-klein-4b`).
+3. **OpenAI Platform** ([platform.openai.com](https://platform.openai.com)) — optional fallback image-editing provider (`AI_PROVIDER=openai`).
+4. **Vercel** ([vercel.com](https://vercel.com)) — for hosting Next.js and optional scheduled cron cleanup.
 
 ---
 
-## 2. Obtain Your AI Image-Editing API Key
+## 2. Obtain Your Cloudflare Workers AI Credentials (Primary)
 
-1. Sign in to [platform.openai.com](https://platform.openai.com).
-2. Go to **API Keys → Create new secret key**.
-3. Copy the key (`sk-...`) and store it safely. Never commit it to Git or put `NEXT_PUBLIC_` in front of it.
-4. Set a hard monthly spend limit in OpenAI's **Settings → Limits** (for example, \$6 USD ≈ ₹500).
+1. Sign in to [dash.cloudflare.com](https://dash.cloudflare.com).
+2. Copy your **Account ID** from the right sidebar of your Workers & Pages overview.
+3. Go to **My Profile → API Tokens → Create Token**.
+4. Use the **Create Custom Token** template and grant:
+   - **Account → Workers AI → Edit** (or **Read**)
+5. Copy the generated token (`CLOUDFLARE_API_TOKEN`) and never commit it to Git.
+
+*(Optional fallback: If you prefer OpenAI instead, set `AI_PROVIDER=openai`, `AI_API_KEY=sk-...`, and `AI_MODEL=gpt-image-1`.)*
 
 ---
 
@@ -63,8 +68,13 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 ADMIN_EMAILS=your-admin-email@example.com
 
-AI_PROVIDER=openai
-AI_API_KEY=sk-your-openai-key
+AI_PROVIDER=cloudflare
+CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
+CLOUDFLARE_API_TOKEN=your-cloudflare-api-token
+CLOUDFLARE_MODEL=@cf/black-forest-labs/flux-2-klein-4b
+
+# Optional OpenAI fallback
+AI_API_KEY=
 AI_MODEL=gpt-image-1
 
 FREE_PREVIEW_LIMIT=1

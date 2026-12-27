@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+import { getNextIstMidnightIso } from "@/config/ai";
 import { HAIRSTYLES } from "@/data/hairstyles";
+import {
+  buildReferenceHairstylePrompt,
+  REFERENCE_HAIRSTYLE_SPECS,
+} from "@/data/hairstyles/reference-specs";
+import { generateGeminiHairstyleReference } from "@/features/ai-references/gemini-image";
 import {
   calculateAverageCostPerSuccess,
   calculatePercentage,
@@ -7,8 +14,10 @@ import {
 } from "@/features/ai-tryon/budget";
 import {
   buildHairstyleEditPrompt,
+  CloudflareWorkersAiProvider,
   MockAiImageEditProvider,
 } from "@/features/ai-tryon/provider";
+import { prepareImageForAiEdit } from "@/lib/server-image";
 import {
   aggregateAnalyticsReport,
   buildAnalyticsCsv,
@@ -253,5 +262,117 @@ describe("Centralized Analytics Aggregation & CSV Export", () => {
     const csv = buildAnalyticsCsv(emptyReport);
     expect(csv).toContain("Date (IST),Unique Visitors,Hairstyle Views");
     expect(csv).not.toContain("@");
+  });
+});
+
+describe("Gemini Nano Banana Hairstyle Reference Specs & Safety", () => {
+  it("defines all 20 requested reference hairstyles mapped to valid catalog IDs", () => {
+    expect(REFERENCE_HAIRSTYLE_SPECS.length).toBe(20);
+    const catalogIds = new Set(HAIRSTYLES.map((h) => h.id));
+    for (const spec of REFERENCE_HAIRSTYLE_SPECS) {
+      expect(catalogIds.has(spec.hairstyleId)).toBe(true);
+      const prompt = buildReferenceHairstylePrompt(spec);
+      expect(prompt).toContain(spec.name);
+      expect(prompt).toContain("Zero text, zero watermarks");
+    }
+  });
+
+  it("never returns mock images or fake success when GEMINI_API_KEY is missing", async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    const res = await generateGeminiHairstyleReference(
+      REFERENCE_HAIRSTYLE_SPECS[0]
+    );
+    expect(res.ok).toBe(false);
+    expect(res.errorCode).toBe("gemini_not_configured");
+    expect(res.imageBuffer).toBeUndefined();
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  });
+});
+
+describe("Cloudflare Workers AI Image Preprocessing & Adapter", () => {
+  it("resizes large images strictly below 512x512 while preserving aspect ratio", async () => {
+    const bigImg = await sharp({
+      create: {
+        width: 1200,
+        height: 1600,
+        channels: 3,
+        background: { r: 80, g: 80, b: 80 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const prepared = await prepareImageForAiEdit(bigImg);
+    expect(prepared.width).toBeLessThan(512);
+    expect(prepared.height).toBeLessThan(512);
+    expect(prepared.height).toBeGreaterThan(prepared.width);
+    expect(prepared.outputWidth % 8).toBe(0);
+    expect(prepared.outputHeight % 8).toBe(0);
+  });
+
+  it("sends multipart/form-data to Cloudflare and handles success + 429 rate-limit errors", async () => {
+    const provider = new CloudflareWorkersAiProvider(
+      "acc-123",
+      "tok-secret",
+      "@cf/black-forest-labs/flux-2-klein-4b",
+      1
+    );
+    const tinyJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]);
+    const sampleB64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString(
+      "base64"
+    );
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            result: { image: sampleB64, neurons: 12 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            errors: [{ code: 429, message: "Daily free neurons exhausted" }],
+          }),
+          { status: 429, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+    const okRes = await provider.editHairstyle({
+      imageBuffer: tinyJpeg,
+      mimeType: "image/jpeg",
+      hairstyle: HAIRSTYLES[0],
+      width: 384,
+      height: 512,
+    });
+    expect(okRes.success).toBe(true);
+    expect(okRes.neuronUsage).toBe(12);
+    expect(okRes.outputMimeType).toBe("image/png");
+
+    const callInit = fetchSpy.mock.calls[0]?.[1];
+    expect(callInit?.body).toBeInstanceOf(FormData);
+
+    const rateRes = await provider.editHairstyle({
+      imageBuffer: tinyJpeg,
+      mimeType: "image/jpeg",
+      hairstyle: HAIRSTYLES[0],
+    });
+    expect(rateRes.success).toBe(false);
+    expect(rateRes.errorCode).toBe("provider_rate_limit");
+    expect(rateRes.httpStatus).toBe(429);
+
+    fetchSpy.mockRestore();
+  });
+
+  it("computes next 12:00 AM Asia/Kolkata (IST) midnight accurately in UTC", () => {
+    // 2026-12-26 21:45 IST == 2026-12-26 16:15 UTC -> next midnight IST is 2026-12-26 18:30:00.000Z
+    const sample = new Date("2026-12-26T16:15:00.000Z");
+    expect(getNextIstMidnightIso(sample)).toBe("2026-12-26T18:30:00.000Z");
   });
 });

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -15,9 +14,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import { HairstyleCard } from "@/components/hairstyles/HairstyleCard";
+import { MultiAngleGallery } from "@/components/hairstyles/MultiAngleGallery";
 import { useFavorites } from "@/components/providers/FavoritesProvider";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { trackEvent } from "@/features/analytics/analytics";
+import { trackCentralizedEvent } from "@/features/analytics/centralized";
 import { cn, getLocalizedText } from "@/lib/utils";
 import type { Hairstyle } from "@/types/hairstyle";
 
@@ -85,23 +86,28 @@ export function HairstyleDetailClient({
 
       {/* Main Split Section */}
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-        {/* Image Column */}
+        {/* Multi-Angle Gallery Column */}
         <div className="lg:col-span-5">
-          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-3xl border border-cream-200 bg-charcoal-900 shadow-lg">
-            <Image
-              src={hairstyle.imagePath}
-              alt={hairstyle.imageAlt}
-              fill
-              priority
-              unoptimized={hairstyle.imagePath.endsWith(".svg")}
-              sizes="(max-width: 1024px) 100vw, 42vw"
-              className="object-cover object-top"
-            />
-          </div>
+          <MultiAngleGallery hairstyle={hairstyle} />
           <p className="mt-3 text-xs text-stone-500">
             <span className="font-medium">{t.detail.imageSourceLabel}</span>{" "}
             {hairstyle.imageSource.provider} — {hairstyle.imageSource.license}
           </p>
+          <Link
+            href={`/virtual-try-on?style=${hairstyle.slug}`}
+            onClick={() => {
+              void trackCentralizedEvent({
+                eventName: "try_on_button_clicked",
+                featurePhase: "phase1",
+                hairstyleId: hairstyle.id,
+                metadata: { source: "detail_page" },
+              });
+            }}
+            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gold-500 px-5 py-3 text-sm font-bold text-charcoal-950 shadow-sm transition hover:bg-gold-400"
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            <span>{t.common.tryWithAi}</span>
+          </Link>
         </div>
 
         {/* Details Column */}

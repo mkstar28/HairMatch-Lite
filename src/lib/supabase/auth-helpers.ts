@@ -23,7 +23,11 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUserContext |
   if (error || !user) return null;
 
   const email = user.email?.toLowerCase() ?? null;
-  const emailVerified = Boolean(user.email_confirmed_at);
+  const emailVerified = Boolean(
+    user.email_confirmed_at ||
+      user.app_metadata?.provider === "google" ||
+      user.user_metadata?.email_verified === true
+  );
   const cfg = getAiServerConfig();
   let isAdmin = Boolean(email && cfg.adminEmails.includes(email));
 

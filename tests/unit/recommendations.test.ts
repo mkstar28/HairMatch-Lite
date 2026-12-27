@@ -117,4 +117,18 @@ describe("Recommendation Engine", () => {
     });
     expect(custom.recommendations[0].hairstyle.maintenanceLevel).toBe("low");
   });
+
+  it("supports skipped optional preferences and bold style category", () => {
+    const partial: QuizAnswers = {
+      faceShape: "oval",
+      hairType: null,
+      currentHairLength: null,
+      maintenancePreference: null,
+      preferredStyle: "bold",
+    };
+
+    const result = generateRecommendations(HAIRSTYLES, partial);
+    expect(result.recommendations.length).toBeGreaterThanOrEqual(3);
+    expect(result.recommendations.length).toBeLessThanOrEqual(6);
+  });
 });

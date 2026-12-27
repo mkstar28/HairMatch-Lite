@@ -231,12 +231,12 @@ begin
   for update;
 
   if p_email_verified and v_allocated = 0 and p_free_limit > 0 then
-    update public.credit_balances
-    set balance = balance + p_free_limit,
+    update public.credit_balances as cb
+    set balance = cb.balance + p_free_limit,
         free_credits_allocated = p_free_limit,
         updated_at = now()
-    where user_id = p_user_id
-    returning credit_balances.balance, credit_balances.free_credits_allocated
+    where cb.user_id = p_user_id
+    returning cb.balance, cb.free_credits_allocated
     into v_balance, v_allocated;
 
     insert into public.credit_transactions (user_id, delta, reason)

@@ -15,6 +15,8 @@ export interface VirtualTryOnResult {
   previewUrl: string;
   expiresAt: string;
   remainingCredits: number;
+  dailyFreeCredits?: number;
+  paidCredits?: number;
   providerName: string;
   note?: string;
 }
@@ -25,6 +27,10 @@ export interface UserAiStatus {
   isAdmin: boolean;
   userEmail: string | null;
   creditsBalance: number;
+  dailyFreeCredits: number;
+  dailyFreeLimit: number;
+  paidCredits: number;
+  nextResetAt: string;
   freeCreditsAllocated: number;
   supabaseConfigured: boolean;
   aiConfigured: boolean;
