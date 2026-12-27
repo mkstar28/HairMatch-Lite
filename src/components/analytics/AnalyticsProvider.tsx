@@ -143,8 +143,17 @@ export function AnalyticsProvider() {
       {consent === "granted" && (
         <>
           <Script
+            id="hairmatch-ga4-src"
             src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
             strategy="afterInteractive"
+            onLoad={() => setGtagReady(true)}
+            onError={() => {
+              if (process.env.NODE_ENV === "development") {
+                console.warn(
+                  "[GA4 Diagnostics] Failed to load gtag.js (check ad blocker, network, or CSP)."
+                );
+              }
+            }}
           />
           <Script
             id="hairmatch-ga4-init"
@@ -153,19 +162,27 @@ export function AnalyticsProvider() {
           >
             {`
               window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              window.gtag = gtag;
-              gtag('consent', 'default', {
-                analytics_storage: 'denied',
-                ad_storage: 'denied',
-                ad_user_data: 'denied',
-                ad_personalization: 'denied',
-              });
-              gtag('consent', 'update', {
-                analytics_storage: 'granted',
-              });
-              gtag('js', new Date());
-              gtag('config', '${measurementId}', { send_page_view: false, anonymize_ip: true });
+              if (typeof window.gtag !== 'function') {
+                window.gtag = function gtag(){window.dataLayer.push(arguments);};
+              }
+              if (!window.__hairmatchGaInitialized) {
+                window.__hairmatchGaInitialized = true;
+                window.gtag('consent', 'default', {
+                  analytics_storage: 'denied',
+                  ad_storage: 'denied',
+                  ad_user_data: 'denied',
+                  ad_personalization: 'denied',
+                });
+                window.gtag('consent', 'update', {
+                  analytics_storage: 'granted',
+                });
+                window.gtag('js', new Date());
+                window.gtag('config', '${measurementId}', { send_page_view: false, anonymize_ip: true });
+              } else {
+                window.gtag('consent', 'update', {
+                  analytics_storage: 'granted',
+                });
+              }
             `}
           </Script>
         </>
