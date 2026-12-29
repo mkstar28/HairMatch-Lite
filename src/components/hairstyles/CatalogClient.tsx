@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { HairstyleCard } from "@/components/hairstyles/HairstyleCard";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { HAIRSTYLES } from "@/data/hairstyles";
+import { HAIRSTYLE_COLLECTIONS } from "@/data/hairstyles/collections";
 import { trackEvent } from "@/features/analytics/analytics";
 import {
   filterHairstyles,
@@ -385,6 +387,42 @@ export function CatalogClient() {
           </button>
         </div>
       )}
+
+      <section
+        aria-label="Curated men's hairstyle guides"
+        className="mt-14 rounded-3xl border border-cream-200 bg-white p-6 shadow-sm sm:p-8"
+      >
+        <h2 className="font-display text-xl font-bold text-charcoal-950">
+          Curated Men&apos;s Hairstyle Guides
+        </h2>
+        <p className="mt-1.5 text-sm text-stone-600">
+          Browse haircuts by length, curl pattern, or face shape, or preview any
+          cut on your photo with AI.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          {HAIRSTYLE_COLLECTIONS.map((col) => (
+            <Link
+              key={col.slug}
+              href={`/hairstyles/${col.slug}`}
+              className="rounded-xl border border-cream-200 bg-cream-50 px-3.5 py-2 text-xs font-semibold text-charcoal-900 transition hover:border-gold-400 hover:bg-gold-50 sm:text-sm"
+            >
+              {col.title}
+            </Link>
+          ))}
+          <Link
+            href="/quiz"
+            className="rounded-xl border border-cream-200 bg-cream-50 px-3.5 py-2 text-xs font-semibold text-charcoal-900 transition hover:border-gold-400 hover:bg-gold-50 sm:text-sm"
+          >
+            Face Shape Haircut Quiz
+          </Link>
+          <Link
+            href="/virtual-try-on"
+            className="rounded-xl border border-gold-300 bg-gold-50 px-3.5 py-2 text-xs font-semibold text-charcoal-950 transition hover:bg-gold-100 sm:text-sm"
+          >
+            AI Hairstyle Try-On
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

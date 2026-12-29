@@ -1,5 +1,10 @@
 import { HAIRSTYLES } from "@/data/hairstyles";
-import type { FaceShape, Hairstyle } from "@/types/hairstyle";
+import type {
+  FaceShape,
+  HairLength,
+  HairType,
+  Hairstyle,
+} from "@/types/hairstyle";
 
 export interface HairstyleCollection {
   slug: string;
@@ -7,9 +12,25 @@ export interface HairstyleCollection {
   seoTitle: string;
   description: string;
   faceShape?: FaceShape;
+  hairLength?: HairLength;
+  hairType?: HairType;
+  slugs?: string[];
   guideNotes: string[];
   featuredImagePaths: string[];
 }
+
+const TOP_10_SLUGS = [
+  "textured-crop",
+  "french-crop",
+  "low-fade",
+  "mid-fade",
+  "crew-cut",
+  "quiff",
+  "pompadour",
+  "classic-side-part",
+  "curly-fringe",
+  "modern-mullet",
+];
 
 export const HAIRSTYLE_COLLECTIONS: HairstyleCollection[] = [
   {
@@ -23,6 +44,83 @@ export const HAIRSTYLE_COLLECTIONS: HairstyleCollection[] = [
       "Every haircut includes copyable barber instructions and maintenance estimates.",
     ],
     featuredImagePaths: HAIRSTYLES.slice(0, 4).map((h) => h.imagePath),
+  },
+  {
+    slug: "top-10-hairstyles-for-men",
+    title: "Top 10 Hairstyles for Men",
+    seoTitle: "Top 10 Hairstyles for Men — Best & Trending Men's Haircuts",
+    description:
+      "Discover the top 10 hairstyles for men—from textured crops and clean fades to classic side parts and curly fringes—with real barber instructions and photos.",
+    slugs: TOP_10_SLUGS,
+    guideNotes: [
+      "Selected for versatility across straight, wavy, and curly hair textures.",
+      "Each style includes face-shape suitability, daily styling time, and AI Try-On.",
+    ],
+    featuredImagePaths: HAIRSTYLES.filter((h) => TOP_10_SLUGS.includes(h.slug))
+      .slice(0, 4)
+      .map((h) => h.imagePath),
+  },
+  {
+    slug: "short-hairstyles-for-men",
+    title: "Short Hairstyles for Men",
+    seoTitle: "Short Hairstyles for Men — Low-Maintenance Cuts & Fades",
+    description:
+      "Browse sharp, low-maintenance short hairstyles for men including buzz cuts, crew cuts, French crops, textured crops, and clean fades.",
+    hairLength: "short",
+    guideNotes: [
+      "Short cuts typically require 1–5 minutes of daily styling and clean up every 2–4 weeks.",
+      "Ask your barber for the exact guard number or fade height shown on each style page.",
+    ],
+    featuredImagePaths: HAIRSTYLES.filter((h) => h.requiredHairLength === "short")
+      .slice(0, 4)
+      .map((h) => h.imagePath),
+  },
+  {
+    slug: "medium-hairstyles-for-men",
+    title: "Medium Hairstyles for Men",
+    seoTitle: "Medium Hairstyles for Men — Quiffs, Pompadours & Two Blocks",
+    description:
+      "Explore versatile medium hairstyles for men such as the quiff, pompadour, classic side part, undercut, and two block with styling tips.",
+    hairLength: "medium",
+    guideNotes: [
+      "Medium-length hair (2–5 inches on top) balances natural movement with structured volume.",
+      "Pair with matte clay or light pomade depending on whether you want texture or shine.",
+    ],
+    featuredImagePaths: HAIRSTYLES.filter((h) => h.requiredHairLength === "medium")
+      .slice(0, 4)
+      .map((h) => h.imagePath),
+  },
+  {
+    slug: "long-hairstyles-for-men",
+    title: "Long Hairstyles for Men",
+    seoTitle: "Long Hairstyles for Men — Bro Flow, Wolf Cut & Layered Styles",
+    description:
+      "Find flattering long hairstyles for men including the bro flow, modern mullet, wolf cut, and long layered hair with maintenance advice.",
+    hairLength: "long",
+    guideNotes: [
+      "Internal layering prevents bulk and helps long hair frame your face naturally.",
+      "Use lightweight leave-in conditioner or sea salt spray to keep natural flow without stiffness.",
+    ],
+    featuredImagePaths: HAIRSTYLES.filter((h) => h.requiredHairLength === "long")
+      .slice(0, 4)
+      .map((h) => h.imagePath),
+  },
+  {
+    slug: "curly-hairstyles-for-men",
+    title: "Curly Hairstyles for Men",
+    seoTitle: "Curly Hairstyles for Men — Curly Fringe, Burst Fade & Taper Cuts",
+    description:
+      "Discover the best curly hairstyles for men—including curly fringe, burst fade, textured crop, and modern mullet—designed to define natural curls.",
+    hairType: "curly",
+    guideNotes: [
+      "Keeping weight on top with tapered or faded sides prevents the sides from puffing out.",
+      "Scrunch with curl cream on damp hair and air-dry or diffuse on low heat.",
+    ],
+    featuredImagePaths: HAIRSTYLES.filter((h) =>
+      h.suitableHairTypes.includes("curly")
+    )
+      .slice(0, 4)
+      .map((h) => h.imagePath),
   },
   {
     slug: "oval-face-haircuts",
@@ -86,8 +184,30 @@ export function getCollectionBySlug(
 export function getHairstylesForCollection(
   collection: HairstyleCollection
 ): Hairstyle[] {
-  if (!collection.faceShape) return HAIRSTYLES;
-  return HAIRSTYLES.filter((h) =>
-    h.suitableFaceShapes.includes(collection.faceShape!)
-  );
+  if (collection.slugs && collection.slugs.length > 0) {
+    return collection.slugs
+      .map((slug) => HAIRSTYLES.find((h) => h.slug === slug))
+      .filter((h): h is Hairstyle => Boolean(h));
+  }
+  return HAIRSTYLES.filter((h) => {
+    if (
+      collection.faceShape &&
+      !h.suitableFaceShapes.includes(collection.faceShape)
+    ) {
+      return false;
+    }
+    if (
+      collection.hairLength &&
+      h.requiredHairLength !== collection.hairLength
+    ) {
+      return false;
+    }
+    if (
+      collection.hairType &&
+      !h.suitableHairTypes.includes(collection.hairType)
+    ) {
+      return false;
+    }
+    return true;
+  });
 }

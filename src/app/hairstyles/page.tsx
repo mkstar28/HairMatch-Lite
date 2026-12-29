@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CatalogClient } from "@/components/hairstyles/CatalogClient";
 import { siteConfig } from "@/config/site";
 import { HAIRSTYLES } from "@/data/hairstyles";
+import { HAIRSTYLE_COLLECTIONS } from "@/data/hairstyles/collections";
 
 export const metadata: Metadata = {
   title: "Explore Men's Hairstyles — 20+ Curated Haircuts",
@@ -79,6 +80,17 @@ function ServerCatalogFallback() {
           </article>
         ))}
       </div>
+      <nav aria-label="Curated men's hairstyle guides" className="mt-10 flex flex-wrap gap-2.5">
+        {HAIRSTYLE_COLLECTIONS.map((col) => (
+          <Link
+            key={col.slug}
+            href={`/hairstyles/${col.slug}`}
+            className="rounded-xl border border-cream-200 bg-cream-50 px-3.5 py-2 text-xs font-semibold text-charcoal-900"
+          >
+            {col.title}
+          </Link>
+        ))}
+      </nav>
     </section>
   );
 }
